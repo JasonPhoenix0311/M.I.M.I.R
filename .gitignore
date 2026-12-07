@@ -1,0 +1,16 @@
+# Entorno y cachés
+.venv/
+__pycache__/
+*.pyc
+
+# Secretos: claves de API, contraseñas
+.env
+.env.*
+!.env.example
+
+# Datos personales de Mimir: memoria, perfil, carpetas autorizadas, tokens, registros,
+# copias de seguridad, voces descargadas y cachés de WebView. Nunca se suben.
+data/
+
+# Accesos directos locales de Windows
+*.lnk

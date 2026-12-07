@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M.I.M.I.R</title>
+  <link rel="icon" href="/static/mimir.ico">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="train-label">💬 Chat de entrenamiento<small>Todo lo que hables con Mimir queda en un único chat.</small></div>
+    <button id="new-chat" class="btn-ghost" title="Despeja la vista; el historial sigue guardado">🧹 Limpiar pantalla</button>
+    <button id="open-training" class="btn-ghost">🎓 Entrenamiento <span id="train-pct"></span></button>
+    <button id="open-memory" class="btn-ghost">🧠 Memoria <span id="fact-count"></span></button>
+    <button id="open-voice" class="btn-ghost">🎚️ Voz y escucha</button>
+    <button id="open-skills" class="btn-ghost">⚡ Habilidades <span id="rem-count"></span></button>
+    <ul id="conv-list" hidden></ul>
+    <div class="side-spacer"></div>
+    <div id="model-info"></div>
+  </aside>
+
+  <main>
+    <header>
+      <button id="toggle-side" title="Historial">☰</button>
+      <div class="core" id="core"><div class="ring r1"></div><div class="ring r2"></div><div class="dot"></div></div>
+      <div class="brand">
+        <h1>M.I.M.I.R</h1>
+        <span id="status">En línea</span>
+        <span id="wake-badge" hidden title="Di «Mimir» para hablarle">👂 Escuchando «Mimir»</span>
+      </div>
+      <div class="controls">
+        <select id="mode" title="Modo de trabajo"></select>
+        <label class="toggle" title="Permite a Mimir buscar en internet">
+          <input type="checkbox" id="web"> <span>🌐 Web</span>
+        </label>
+        <label class="toggle" title="Mimir responde en voz alta cuando le hablas">
+          <input type="checkbox" id="voice-out"> <span>🔊 Voz</span>
+        </label>
+      </div>
+    </header>
+
+    <div id="focus-bar" hidden>
+      <span class="focus-dot"></span>
+      <b>🎧 Modo concentración</b>
+      <span id="focus-state">Preparando…</span>
+      <span class="focus-actions">
+        <button id="focus-mute" class="btn-ghost" title="Silenciar el micrófono sin terminar">🔇 Silenciar</button>
+        <button id="focus-end" class="btn-ghost">Terminar</button>
+      </span>
+    </div>
+
+    <section id="chat">
+      <div id="welcome">
+        <div class="core big"><div class="ring r1"></div><div class="ring r2"></div><div class="dot"></div></div>
+        <h2 id="greeting">A su servicio.</h2>
+        <p>Elige un modo y cuéntame en qué trabajamos hoy.</p>
+      </div>
+    </section>
+
+    <form id="composer">
+      <button type="button" id="focus-btn" title="Modo concentración: conversación de voz continua (Ctrl+Alt+C)">🎧</button>
+      <button type="button" id="mic" title="Hablar (Ctrl+Alt+Espacio desde cualquier programa)">🎙️</button>
+      <textarea id="input" rows="1" placeholder="Escribe o pulsa 🎙️ para hablar…  (Enter envía · Shift+Enter nueva línea)"></textarea>
+      <button type="submit" id="send" class="btn-primary">Enviar</button>
+    </form>
+  </main>
+
+  <div id="memory-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>🧠 Lo que Mimir sabe de ti</h2>
+        <button id="close-memory" class="icon-btn" title="Cerrar">✕</button>
+      </div>
+      <section id="relationship" class="rel">
+        <div class="rel-head">
+          <span id="rel-emoji">🤝</span>
+          <div>
+            <b id="rel-name">Recién presentados</b>
+            <small id="rel-stats"></small>
+          </div>
+        </div>
+        <div class="rel-bar"><div id="rel-progress"></div></div>
+        <small id="rel-next"></small>
+        <div class="sliders">
+          <label>Sarcasmo <span id="v-sarcasm"></span>
+            <input type="range" id="p-sarcasm" min="0" max="3" step="1"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="p-evolve"> <span><b>Relación que evoluciona:</b> la confianza, la complicidad y la calidez crecen con el tiempo que pasáis juntos</span></label>
+      </section>
+      <p class="hint">Mimir aprende solo de tus conversaciones. Puedes añadir datos o borrar lo que no sea correcto.
+        Lo que añadas aquí (marcado ✍️) nunca lo modificará automáticamente.</p>
+      <form id="fact-form">
+        <select id="fact-category"></select>
+        <input id="fact-content" placeholder="Ej.: Prefiero que me retes antes de darme la razón" autocomplete="off">
+        <button class="btn-primary">Añadir</button>
+      </form>
+      <div id="fact-list"></div>
+    </div>
+  </div>
+
+  <div id="voice-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>🎚️ Voz y escucha</h2>
+        <button id="close-voice" class="icon-btn" title="Cerrar">✕</button>
+      </div>
+
+      <section class="vs">
+        <h3>La voz de Mimir</h3>
+        <div class="row">
+          <label>Motor
+            <select id="s-engine">
+              <option value="piper">Piper · local, sin internet</option>
+              <option value="edge">Edge · online, más natural</option>
+            </select>
+          </label>
+          <label>Voz base <select id="s-voice"></select></label>
+        </div>
+        <div class="presets" id="s-presets"></div>
+        <div class="sliders">
+          <label>Velocidad <span id="v-speed"></span><input type="range" id="s-speed" min="0.7" max="1.4" step="0.05"></label>
+          <label>Tono <span id="v-pitch"></span><input type="range" id="s-pitch" min="-6" max="4" step="0.5"></label>
+          <label>Timbre IA <span id="v-effect"></span><input type="range" id="s-effect" min="0" max="1" step="0.05"></label>
+          <label>Eco <span id="v-reverb"></span><input type="range" id="s-reverb" min="0" max="1" step="0.05"></label>
+        </div>
+        <div class="row">
+          <input id="s-sample" value="A su servicio. He revisado tus proyectos y tengo tres recomendaciones para hoy.">
+          <button id="s-test" class="btn-primary">▶ Probar</button>
+        </div>
+      </section>
+
+      <section class="vs">
+        <h3>Escucha</h3>
+        <div class="row">
+          <label>Micrófono <select id="s-mic"></select></label>
+          <label>Precisión <select id="s-stt"></select></label>
+        </div>
+        <label class="check"><input type="checkbox" id="s-wake"> <span><b>Palabra de activación:</b> di «Mimir» para hablarle, sin pulsar nada
+          <small>Escucha en segundo plano (~75 MB). El audio se procesa en tu PC.</small></span></label>
+        <label class="check"><input type="checkbox" id="s-review"> <span><b>Revisar antes de enviar:</b> deja la frase en el cuadro de texto para corregirla</span></label>
+        <label class="block">Vocabulario personal <small>(nombres, marcas o términos que confunde; separados por comas)</small>
+          <textarea id="s-vocab" rows="2" placeholder="Orion, Phoenix Office, FastAPI, Shopify…"></textarea></label>
+      </section>
+
+      <section class="vs">
+        <h3>Conversación</h3>
+        <label class="check"><input type="checkbox" id="s-interrupt"> <span><b>Modo concentración · interrumpir hablando:</b> si hablas mientras Mimir responde, se calla y te escucha
+          <small>Actívalo solo con auricular: con altavoces Mimir se oiría a sí mismo.</small></span></label>
+        <div class="sliders">
+          <label>Pausa para terminar tu turno <span id="v-silence"></span><input type="range" id="s-silence" min="0.6" max="2.5" step="0.1"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="s-handsfree"> <span><b>Manos libres:</b> cuando Mimir termina de responderte hablando, vuelve a escucharte solo
+          <small>Di «Mimir» mientras habla para interrumpirlo (requiere la palabra de activación). Con auricular funciona mejor.</small></span></label>
+      </section>
+    </div>
+  </div>
+
+  <div id="training-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>🎓 Entrenamiento de Mimir</h2>
+        <button id="close-training" class="icon-btn" title="Cerrar">✕</button>
+      </div>
+      <section class="vs">
+        <h3>Entrevista guiada</h3>
+        <p class="hint">Mimir te entrevista tema por tema para conocerte a fondo: una pregunta a la vez, profundizando y resumiendo para que le corrijas. Lo que aprende queda en 🧠 Memoria. Puedes hacerlo escribiendo o por voz (🎧) y retomarlo cuando quieras.</p>
+        <div class="rel-bar"><div id="train-progress"></div></div>
+        <small id="train-progress-label" class="hint"></small>
+        <div id="train-areas"></div>
+        <div class="skill-actions"><button id="train-start" class="btn-primary">▶ Empezar entrenamiento</button></div>
+      </section>
+      <section class="vs">
+        <h3>📁 Carpetas que Mimir puede leer</h3>
+        <p class="hint">Mimir puede <b>leer</b> (nunca modificar, mover ni borrar) los documentos de estas carpetas: PDF, Word, Excel, PowerPoint, Markdown, texto y código. Crea un índice local para buscar rápido sin gastar cuota. Ignora siempre archivos de claves y contraseñas (.env, *.key, «password»…).</p>
+        <div id="doc-folders"></div>
+        <div class="skill-actions">
+          <button id="doc-pick" class="btn-primary">➕ Elegir carpeta…</button>
+          <button id="doc-reindex" class="btn-ghost">↻ Actualizar índice</button>
+        </div>
+        <div class="row"><input id="doc-path" placeholder="…o pega una ruta: C:\Users\…\Proyectos\Orion"><button id="doc-add" class="btn-ghost">Añadir</button></div>
+        <div class="hint" id="doc-error" style="color:var(--danger)"></div>
+        <p class="hint">⚠️ Cuando Mimir lee un documento, ese texto se envía a Gemini (capa gratuita: Google puede usarlo para mejorar sus productos). No autorices carpetas con datos confidenciales de clientes.</p>
+      </section>
+    </div>
+  </div>
+
+  <div id="skills-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>⚡ Habilidades</h2>
+        <button id="close-skills" class="icon-btn" title="Cerrar">✕</button>
+      </div>
+
+      <section class="vs">
+        <h3>⏰ Recordatorios</h3>
+        <p class="hint">Pídeselo con naturalidad: «recuérdame llamar a Luis mañana a las 10», «cada lunes a las 9 revisar las métricas de Orion». Te avisa con una notificación de Windows y en voz alta.</p>
+        <div id="rem-list"></div>
+      </section>
+
+      <section class="vs">
+        <h3>📒 Bitácora de trabajo (VS Code)</h3>
+        <p class="hint">Mientras VS Code está abierto, Mimir anota en silencio tus avances (proyecto y archivo al frente, archivos modificados, commits). No lee tu código. Por la noche dile <b>«Luz Nocturna»</b> y te dará su retroalimentación en voz alta.</p>
+        <label class="check"><input type="checkbox" id="k-work"> <span><b>Llevar la bitácora</b> de mis sesiones de trabajo</span></label>
+        <div id="work-list"></div>
+      </section>
+
+      <section class="vs">
+        <h3>📰 Noticias importantes</h3>
+        <p class="hint">Hasta 3 veces al día (9:00, 14:00 y 19:00) Mimir revisa noticias de tus temas y solo te avisa de las que de verdad te importan (máx. 3). Siempre activas en <b>Hibernación</b>.</p>
+        <label class="check"><input type="checkbox" id="k-news"> <span><b>Avisarme también fuera de la hibernación</b></span></label>
+        <label class="block">Temas <small>(separados por comas; vacío = IA, emprendimiento en México, tecnología)</small>
+          <textarea id="k-news-topics" rows="2" placeholder="inteligencia artificial, emprendimiento y startups en México, facturación electrónica SAT"></textarea></label>
+      </section>
+
+      <section class="vs">
+        <h3>📧 Gmail</h3>
+        <div id="mail-box"></div>
+      </section>
+
+      <section class="vs">
+        <h3>🎵 Spotify</h3>
+        <div id="spotify-box"></div>
+      </section>
+
+      <section class="vs">
+        <h3>🚫 Lo que Mimir no hace (todavía)</h3>
+        <ul class="cant">
+          <li>Enviar o borrar correos: solo los lee cuando se lo pides y te avisa de los nuevos.</li>
+          <li>Comprar, pagar o tocar cuentas bancarias.</li>
+          <li>Controlar otros programas de Windows (por ahora solo notificaciones y Spotify).</li>
+          <li>Ver tu pantalla o tus archivos si no se los das.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

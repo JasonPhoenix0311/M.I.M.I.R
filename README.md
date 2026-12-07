@@ -1,0 +1,171 @@
+# M.I.M.I.R
+
+Asesor, mentor, consultor y organizador personal con IA.
+
+## Al encender el PC (menú de arranque)
+Con «Iniciar con Windows» activado, aparece una consola de Mimir que pregunta cómo empezar
+(si no eliges en 60 s, entra en segundo plano):
+1. **Segundo plano:** solo el icono junto al reloj; bitácora de VS Code y recordatorios.
+2. **Concentración:** abre la interfaz en modo Investigación con la web activada.
+3. **Hibernación:** sin voz, micrófono ni bitácora; solo avisos de texto (recordatorios,
+   correos y noticias importantes). Doble clic en el icono junto al reloj lo despierta.
+4. **Apagado:** no inicia Mimir.
+
+## Chat único (etapa de entrenamiento)
+Todo lo que hablas con Mimir (texto, voz, orbe, concentración) va a un único chat
+«Mimir · entrenamiento». «🧹 Limpiar pantalla» solo despeja la vista. La Luz Nocturna se guarda
+como contexto oculto (Mimir la recuerda, pero no aparece como texto). Antes de unir las
+conversaciones se guardó una copia en `data/backups/`.
+
+## 🎓 Entrenamiento y 📁 carpetas
+Panel **🎓 Entrenamiento** (barra lateral), o modo «🎓 Entrenamiento» en el selector:
+- **Entrevista guiada:** Mimir te pregunta tema por tema (quién eres, cómo trabajas, proyectos,
+  negocio, habilidades, objetivos, cómo quieres que te asesore y, opcional, tu mundo). Una pregunta
+  a la vez, profundiza, resume para que le corrijas y marca el avance de cada tema (progreso en
+  el panel; `data/training.json`). Lo que aprende va a 🧠 Memoria. Funciona escrito o por voz (🎧).
+- **Carpetas autorizadas** (`data/folders.json`): Mimir puede **leer** —nunca modificar, mover ni
+  borrar— PDF, Word, Excel, PowerPoint, Markdown, texto y código. Índice local en `data/docs.db`
+  (búsqueda sin gastar cuota; se actualiza cada 30 min y al añadir una carpeta). Ignora `.env`,
+  claves y archivos de contraseñas, y no deja autorizar el disco entero ni carpetas del sistema.
+  Solo tú das permisos, desde el panel. Herramientas: `buscar_en_documentos`, `explorar_carpetas`,
+  `leer_documento`, `resumen_carpeta` (radiografía de un proyecto: estructura, README, commits).
+- Lo que Mimir lee se envía a Gemini (capa gratuita): no autorices datos confidenciales de clientes.
+
+## Arrancar
+**App de Windows (recomendado):** doble clic en el acceso directo **Mimir** del escritorio
+(o `.venv\Scripts\pythonw.exe desktop.py`).
+- Ventana propia, sin navegador ni consola. Icono junto al reloj (clic derecho: menú).
+- **Ctrl+Alt+M** muestra/oculta Mimir desde cualquier programa.
+- Cerrar con la X solo lo oculta. Si sigue oculto 5 min, la ventana se libera de la RAM
+  (~250 MB abierta → ~80 MB en reposo). Ajustable con `MIMIR_WINDOW_IDLE_MINUTES` en `.env`.
+- "Iniciar con Windows" se activa desde el menú del icono. "Salir de Mimir" lo cierra del todo.
+
+**Modo voz (orbe):** **Win+R → `mimir` → Enter.** Sin ventana: aparece un orbe animado abajo a
+la derecha y empieza una conversación por voz. El orbe cambia según el estado (cian escuchando,
+violeta pensando, dorado hablando, rojo silenciado) y late con tu voz y con la de Mimir.
+Clic: silenciar/activar micro · doble clic: abrir la ventana completa · ✕: terminar.
+Termina solo al decir "termina la conversación" o tras 2 minutos sin hablar.
+(Registrado en `HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\mimir.exe` →
+`Mimir (voz).lnk`; bórralo para quitar el comando.)
+
+**Modo web (alternativo):** `iniciar_mimir.bat` y abre http://localhost:8000.
+No uses los dos modos a la vez: comparten el puerto.
+
+Primera vez: clave gratuita de Gemini en https://aistudio.google.com/apikey, pegada en `.env`.
+
+## Uso
+- **Modos:** General, Desarrollo, Investigación, Emprendimiento (selector arriba a la derecha).
+- **🌐 Web:** Mimir puede buscar en internet y leer páginas por su cuenta, y cita las fuentes.
+  Buscadores en cadena: Tavily (opcional, con clave gratuita en `.env`) → Yahoo → DuckDuckGo → Wikipedia.
+  Cada búsqueda gasta 2–4 peticiones de cuota de Gemini: actívalo solo cuando lo necesites.
+- **Cuota gratuita:** cada modelo de Gemini permite unas 20 peticiones al día. Mimir rota entre los
+  modelos de `MIMIR_MODELS` cuando uno se agota (Gemma 4 va al final como reserva).
+- **Perfil:** edita `data/perfil.md` con tu información y tus proyectos. Mimir lo lee en cada mensaje.
+- **Historial:** se guarda en tu PC, en `data/mimir.db`.
+- **🧠 Memoria:** tras cada respuesta, un modelo secundario (Gemma 4, con su propia cuota)
+  extrae lo duradero: quién eres, proyectos, objetivos, preferencias. Lo verás bajo la respuesta
+  ("🧠 Aprendí: …"). En el panel 🧠 Memoria puedes revisar, añadir o borrar. Mimir también puede
+  buscar en conversaciones pasadas ("¿qué hablamos sobre…?"). Desactívalo con `MIMIR_LEARNING=0`.
+
+> Nota: en la capa gratuita de Gemini, Google puede usar el contenido de las conversaciones para mejorar sus productos. No compartas datos sensibles de tus clientes.
+
+## ⚡ Habilidades
+Panel **⚡ Habilidades** (barra lateral): estado, configuración y lo que Mimir no hace.
+- **⏰ Recordatorios:** «recuérdame llamar a Luis el viernes a las 6», «cada lunes a las 9…».
+  Notificación de Windows + aviso en la app (Posponer 10 min / 1 hora / Hecho) + voz.
+  Repeticiones: diario, laborables, semanal, mensual. Si Mimir estaba cerrado, avisa al abrirse.
+- **📧 Gmail** (contraseña de aplicación en `.env`): avisa de correos nuevos de la bandeja
+  Principal (ignora Promociones/Social), con «Abrir en Gmail» y «Resúmelo». Mimir puede buscar
+  («¿me escribió Luis esta semana?») y leer un correo cuando se lo pides. Nunca envía, borra ni
+  marca como leído.
+- **🎵 Spotify** (Premium, `SPOTIFY_CLIENT_ID` en `.env` + «Conectar Spotify»): tus artistas y
+  canciones top, lo reciente, tus playlists, qué suena (Mimir puede comentarlo), recomendaciones
+  con criterio, crear playlists, reproducir, pausar, siguiente, volumen y cola.
+
+## 📒 Bitácora de trabajo y 🌙 Luz Nocturna
+- Con Mimir en segundo plano, al abrir **VS Code** empieza una sesión en silencio: registra el
+  proyecto/archivo al frente (título de la ventana), archivos modificados y commits, y lo que
+  hablas con Mimir. Cada ~40 min y al cerrar VS Code redacta notas de avance (modelo secundario).
+  No lee ni envía el contenido de tu código. Se ve en ⚡ Habilidades → Bitácora.
+- Di **«Luz Nocturna»** (orbe, 🎙️, palabra de activación o modo concentración): Mimir te da una
+  retroalimentación **hablada** del día (1–2 min, con su sarcasmo), sin escribirla en el chat.
+  Queda guardada en una conversación «🌙 Luz nocturna» por si quieres seguir hablando del tema.
+- Para que detecte VS Code, Mimir debe estar abierto: activa **«Iniciar con Windows»** en el menú
+  del icono junto al reloj (arranca en silencio, solo el icono, ~80 MB).
+
+## Personalidad
+- Carácter propio: mayordomo-estratega con criterio, opiniones y **sarcasmo seco** (nivel ajustable
+  en 🧠 Memoria: Serio · Ligero · Sarcástico · Sin filtro). Primero la ayuda útil, luego la chispa.
+- **Lee el ambiente:** si estás estresado, frustrado o el tema es delicado, el sarcasmo baja a cero.
+- **Relación que evoluciona** (🤝 Recién presentados → 💼 Colegas → 🎭 Cómplices → 🛡️ Viejos aliados):
+  avanza con la constancia (días distintos hablando) y el volumen de conversación. Cada etapa da más
+  confianza, complicidad, franqueza y calidez, de forma gradual. Se ve en el panel 🧠 Memoria.
+- **Complicidad:** aprende bromas internas, anécdotas y lo que te hace reír, y las recuerda con oportunidad.
+
+## Voz
+- **Hablar:** botón 🎙️ o **Ctrl+Alt+Espacio** desde cualquier programa (app de escritorio).
+  Habla y se detiene sola al notar silencio. Whisper corre en tu PC: el audio no sale de ella.
+- **Comandos locales** (no gastan cuota), opcionalmente empezando por "Mimir…":
+  "modo general / desarrollo / investigación / emprendimiento", "activa / apaga la web",
+  "nueva conversación", "abre / cierra la memoria", "silencio", "repite",
+  "activa / desactiva la voz", "ocúltate", "cancela".
+  Se pueden combinar con una pregunta: *"Mimir, modo investigación. Busca tendencias de…"*.
+- **🔊 Voz:** si está activo, Mimir responde en voz alta a lo que le dices hablando.
+- **Panel 🎚️ Voz y escucha** (barra lateral):
+  - *La voz de Mimir:* motor **Piper** (local, sin internet, ~1 s por frase) o **Edge** (online,
+    más natural; si falla, pasa solo a Piper). Estilos: Natural, ✦ Mimir, Oráculo, Sintética, y
+    controles de velocidad, tono, timbre IA y eco: la "firma" que hace que Mimir suene a Mimir.
+  - *Escucha:* micrófono (elige tu auricular), precisión (base/small), vocabulario personal y
+    "revisar antes de enviar".
+  - *Palabra de activación:* di **"Mimir"** sin pulsar nada. Doble filtro (Whisper tiny + confirmación
+    con el modelo principal) y detector de voz Silero: no se activa con "mañana", "mira", ruido o música.
+    ~110 MB de RAM; CPU solo cuando hay voz.
+  - *Manos libres:* tras responder hablando, vuelve a escucharte. Di "Mimir" para interrumpirlo.
+- Un tono suave indica que el micrófono ya está abierto: habla después del tono.
+
+### 🎧 Modo concentración (conversación 1 a 1)
+Micrófono abierto, como una llamada de trabajo: hablas, Mimir detecta la pausa, responde en
+voz alta (breve, natural; el código queda en pantalla sin leerse) y vuelve a escucharte.
+- Activar: botón 🎧, **Ctrl+Alt+C** o decir *"modo concentración"* / *"empecemos a trabajar"*.
+- Terminar: botón *Terminar*, Ctrl+Alt+C o decir *"termina la conversación"*. *Silenciar* pausa el micro.
+- Mientras Mimir piensa/habla no escucha (para no oírse por los altavoces). Con auricular,
+  activa *"interrumpir hablando"* en 🎚️ Voz y escucha. Ahí también se ajusta la pausa de fin de turno.
+- Funciona con cualquier modo (Desarrollo, Emprendimiento…). Cada turno gasta 1 petición de cuota.
+
+## Estructura
+```
+mimir/config.py       configuración (.env)
+mimir/personality.py  identidad y modos de Mimir
+mimir/brain.py        modelo de IA (Gemini/Gemma con rotación y herramientas)
+mimir/tools.py        herramientas: buscar_web, leer_pagina
+mimir/memory.py       historial, hechos aprendidos y búsqueda (SQLite + FTS5)
+mimir/learning.py     extractor de recuerdos (Fase 2)
+mimir/voice.py        escuchar: micrófono, Whisper local, comandos, palabra de activación
+mimir/tts.py          hablar: Piper/Edge + firma de audio de Mimir
+mimir/settings.py     ajustes del panel (data/settings.json)
+mimir/relationship.py etapas de la relación (confianza que crece con el tiempo)
+mimir/notify.py       avisos: notificación de Windows + aviso en la app + voz
+mimir/worksession.py  bitácora de sesiones en VS Code y Luz Nocturna
+mimir/icon.py         genera el icono (orbe); `python -m mimir.icon web/mimir.ico` lo regenera
+mimir/startup_menu.py menú de arranque en consola
+mimir/profile.py      perfil elegido al arrancar (trabajo/concentración/hibernación)
+mimir/news.py         noticias importantes filtradas para ti
+mimir/training.py     entrenamiento guiado (temario y progreso)
+mimir/documents.py    lectura de tus carpetas autorizadas + índice local
+mimir/reminders.py    recordatorios y su vigilante
+mimir/mail.py         Gmail por IMAP (solo lectura)
+mimir/spotify.py      Spotify Web API (OAuth PKCE)
+data/voices/          voces de Piper descargadas (+ muestras/)
+mimir/events.py       eventos en vivo hacia la interfaz (SSE)
+desktop.py            app de Windows: núcleo + bandeja + atajos + ventana
+mimir/server.py       API web (FastAPI)
+web/                  interfaz
+```
+
+## Hoja de ruta
+- [x] Fase 1: núcleo, personalidad, modos, chat web, búsqueda web, historial
+- [x] Fase 2: memoria que aprende (hechos automáticos, panel 🧠 Memoria, búsqueda en conversaciones pasadas)
+- [~] Fase 3: herramientas de investigación — búsqueda web y lectura de páginas listas; faltan PDFs e informes
+- [~] Fase 4: organizador — recordatorios, avisos de Gmail y Spotify listos; faltan tareas/proyectos y calendario
+- [x] Fase 5: voz — comandos, Whisper local, palabra de activación "Mimir", voz propia (Piper + firma), manos libres. Futuro: clonar una voz de referencia
+- [ ] Fase 6: interfaz JARVIS completa (voz en tiempo real, panel de proyectos)
