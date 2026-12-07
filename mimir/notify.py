@@ -33,6 +33,16 @@ def _windows_toast(title: str, body: str, url: str | None):
         log.warning("No se pudo mostrar la notificación de Windows: %s", e)
 
 
+def post_to_chat(text: str):
+    """Mimir escribe por iniciativa propia en el chat único (balance, seguimiento…)."""
+    from . import memory
+
+    cid = memory.main_conversation_id()
+    memory.add_message(cid, "assistant", text)
+    events.publish({"type": "chat_message", "role": "assistant", "text": text, "conversation_id": cid},
+                   sticky=True)
+
+
 def send(kind: str, title: str, body: str = "", speak: str | None = None,
          url: str | None = None, data: dict | None = None, toast: bool = True):
     """Avisa al usuario.

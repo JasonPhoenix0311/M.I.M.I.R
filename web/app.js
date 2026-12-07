@@ -367,6 +367,7 @@ function connectEvents() {
     else if (ev.type === "notification") showNotification(ev);
     else if (ev.type === "voice_owner") voiceOwner = ev.owner;
     else if (ev.type === "speak" && ev.client !== "orb") speakOnly(ev);
+    else if (ev.type === "chat_message") onChatMessage(ev);
     else if (ev.type === "skills_changed") { if (!$("#skills-modal").hidden) renderSkills(); }
     else if (ev.type === "training_changed") { $("#training-modal").hidden ? refreshTrainingPct() : renderTraining(); }
     else if (ev.type === "barge_in") stopSpeaking();
@@ -460,6 +461,18 @@ function showNotification(ev) {
     actions.append(toastButton("Posponer 10 min", snooze(10)), toastButton("1 hora", snooze(60)),
                    toastButton("Hecho ✓", close));
   }
+  if (ev.kind === "commitment" && ev.data?.id) {
+    const act = (body) => async () => { await commitmentAction(ev.data.id, body); close(); };
+    actions.append(toastButton("Hecho ✓", act({ estado: "hecho" })),
+                   toastButton("Mañana", act({ estado: "movido", dias: 1 })),
+                   toastButton("Descartar", act({ estado: "descartado" })));
+  }
+  if (ev.kind === "reentry") {
+    actions.append(toastButton("Ver resumen", () => { close(); chat.scrollTop = chat.scrollHeight; }));
+  }
+  if (ev.kind === "drift" && ev.title.includes("listo")) {
+    actions.append(toastButton("Ver balance", () => { close(); chat.scrollTop = chat.scrollHeight; }));
+  }
   if (ev.kind === "news" && ev.url) {
     actions.append(toastButton("Leer noticia", () => window.open(ev.url, "_blank")),
                    toastButton("¿Qué opinas?", () => { close(); send(`¿Qué opinas de esta noticia y cómo me afecta? ${ev.title} — ${ev.url}`); }));
@@ -478,7 +491,7 @@ function showNotification(ev) {
   }
   $("#toasts").prepend(el);
   // Los recordatorios se quedan hasta que los atiendas; el resto se va solo.
-  if (ev.kind !== "reminder") setTimeout(close, 15000);
+  if (ev.kind !== "reminder" && ev.kind !== "commitment") setTimeout(close, 15000);
   // En modo concentración no habla el aviso: el micrófono abierto lo volvería a oír.
   if (ev.speak && voiceOn() && voiceOwner !== "orb" && !document.body.classList.contains("focus") && !busy) speak(ev.speak);
   if (ev.kind === "reminder") refreshReminderCount();
@@ -492,6 +505,120 @@ async function refreshReminderCount() {
     $("#rem-count").textContent = d.reminders.length ? `(${d.reminders.length})` : "";
     return d;
   } catch { return null; }
+}
+
+async function commitmentAction(id, body) {
+  const r = await fetch(`/api/commitments/${id}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!r.ok) { $("#status").textContent = "No se pudo actualizar el compromiso"; return null; }
+  const d = await r.json();
+  $("#status").textContent = d.compromiso?.estado === "pending" ? `Movido: ${d.compromiso.para}` : "Compromiso actualizado";
+  if (!$("#skills-modal").hidden) renderCommitments();
+  return d;
+}
+
+async function renderCommitments() {
+  let d;
+  try { d = await (await fetch("/api/commitments")).json(); } catch { return; }
+  const s = d.stats;
+  $("#com-rate").textContent = s.tasa_cumplimiento != null
+    ? `· últimos 30 días: ${s.cumplidos}/${s.evaluados} cumplidos (${s.tasa_cumplimiento}%)` : "";
+  const box = $("#com-list");
+  box.innerHTML = d.pending.length || d.closed.length ? "" : `<div class="empty">Sin compromisos todavía. Dile a Mimir qué vas a hacer y para cuándo.</div>`;
+  const icon = { done: "✅", dropped: "✕", pending: "📌" };
+  for (const c of [...d.pending, ...d.closed]) {
+    const row = document.createElement("div");
+    row.className = "rem" + (c.vencido ? " overdue" : "") + (c.estado !== "pending" ? " closed" : "");
+    row.innerHTML = `<span></span><span class="txt"></span><span class="when"></span><span class="acts"></span>`;
+    row.children[0].textContent = c.vencido ? "⚠️" : icon[c.estado];
+    row.querySelector(".txt").textContent = c.texto + (c.proyecto ? ` · ${c.proyecto}` : "");
+    if (c.evidencia) row.querySelector(".txt").title = c.evidencia;
+    row.querySelector(".when").textContent = c.estado === "pending"
+      ? (c.vencido ? `vencido (${c.para})` : c.para) + (c.movido ? ` · movido ${c.movido}×` : "")
+      : (c.estado === "done" ? "cumplido" : "descartado");
+    const acts = row.querySelector(".acts");
+    const btn = (label, title, body) => {
+      const b = document.createElement("button");
+      b.className = "icon-btn"; b.textContent = label; b.title = title;
+      b.onclick = () => commitmentAction(c.id, body);
+      acts.appendChild(b);
+    };
+    if (c.estado === "pending") {
+      btn("✓", "Hecho", { estado: "hecho" });
+      btn("+1d", "Mover a mañana", { estado: "movido", dias: 1 });
+      btn("✕", "Descartar", { estado: "descartado" });
+    } else {
+      btn("↺", "Volver a pendiente", { estado: "pendiente" });
+    }
+    box.appendChild(row);
+  }
+}
+
+function fmtMin(m) { return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`; }
+
+async function renderDrift() {
+  let d;
+  try { d = await (await fetch("/api/drift")).json(); } catch { return; }
+  const c = d.compare, act = c.actividad;
+  const box = $("#drift-box");
+  box.innerHTML = "";
+  const total = Object.values(act.minutos_por_proyecto).reduce((a, b) => a + b, 0);
+  const head = document.createElement("div");
+  head.className = "hint";
+  head.textContent = `Últimos 7 días: ${fmtMin(total)} en VS Code · ${act.dias_con_actividad} día(s) · ` +
+    `${Object.values(act.commits).flat().length} commit(s)` +
+    (act.minutos_sin_identificar ? ` · ${fmtMin(act.minutos_sin_identificar)} sin identificar (área de trabajo múltiple)` : "");
+  box.appendChild(head);
+  const bar = (label, real, target, mins, warn) => {
+    const row = document.createElement("div");
+    row.className = "drift-row" + (warn ? " warn" : "");
+    row.innerHTML = `<span class="lbl"></span><span class="track"><span class="fill"></span><span class="goal"></span></span><span class="num"></span>`;
+    row.querySelector(".lbl").textContent = label;
+    row.querySelector(".fill").style.width = `${Math.min(real, 100)}%`;
+    const g = row.querySelector(".goal");
+    if (target != null) g.style.left = `${Math.min(target, 100)}%`; else g.remove();
+    row.querySelector(".num").textContent = `${real}%` + (target != null ? ` / ${target}%` : "") + ` · ${fmtMin(mins)}`;
+    box.appendChild(row);
+  };
+  if (c.hay_prioridades) {
+    for (const p of c.prioridades) bar(`🎯 ${p.prioridad}`, p.porcentaje_real, p.peso_objetivo, p.minutos, p.desvio <= -25);
+    for (const [k, v] of Object.entries(c.fuera_de_prioridades)) bar(k, total ? Math.round(100 * v / total) : 0, null, v, false);
+    if (c.fuera_del_codigo.length) {
+      const f = document.createElement("div"); f.className = "hint";
+      f.textContent = `Fuera del código: ${c.fuera_del_codigo.join(", ")}`; box.appendChild(f);
+    }
+  } else {
+    for (const [k, v] of Object.entries(act.minutos_por_proyecto)) bar(k, total ? Math.round(100 * v / total) : 0, null, v, false);
+    const e = document.createElement("div"); e.className = "empty";
+    e.textContent = "Aún no hay prioridades declaradas. Díselas a Mimir en el chat.";
+    box.appendChild(e);
+  }
+  if (d.last_report) {
+    const l = document.createElement("div"); l.className = "hint";
+    l.textContent = `Último balance: ${new Date(d.last_report.created_at * 1000).toLocaleString()}`; box.appendChild(l);
+  }
+  $("#k-drift").checked = d.settings.drift_weekly;
+  $("#k-drift").onchange = (e) => saveVoice({ drift_weekly: e.target.checked });
+  $("#k-drift-day").value = String(Math.round(d.settings.drift_day));
+  $("#k-drift-day").onchange = (e) => saveVoice({ drift_day: Number(e.target.value) });
+  $("#drift-now").onclick = async () => {
+    $("#drift-now").disabled = true;
+    await fetch("/api/drift/report", { method: "POST" });
+    $("#status").textContent = "📊 Preparando tu balance…";
+    setTimeout(() => { $("#drift-now").disabled = false; }, 8000);
+  };
+  $("#drift-clear").onclick = async () => {
+    if (!confirm("¿Borrar las prioridades guardadas?")) return;
+    await fetch("/api/drift/priorities", { method: "DELETE" }); renderDrift();
+  };
+}
+
+// Mensajes que Mimir escribe por iniciativa propia (balance semanal, compromisos vencidos).
+function onChatMessage(ev) {
+  if (ev.conversation_id && conversationId && ev.conversation_id !== conversationId) return;
+  if (busy) { setTimeout(() => onChatMessage(ev), 1500); return; }
+  addMessage(ev.role || "assistant", ev.text);
 }
 
 function setHTML(el, html) { el.innerHTML = html; return el; }
@@ -513,9 +640,16 @@ async function renderSkills() {
     rl.appendChild(row);
   }
 
+  await renderCommitments();
+  await renderDrift();
+
   // Noticias
   await loadVoiceSettings();
   $("#k-news").checked = voiceSettings.news_notify;
+  $("#k-reentry").checked = voiceSettings.reentry_brief;
+  $("#k-reentry").onchange = (e) => saveVoice({ reentry_brief: e.target.checked });
+  $("#k-reentry-h").value = Math.round(voiceSettings.reentry_hours);
+  $("#k-reentry-h").onchange = (e) => saveVoice({ reentry_hours: Math.max(1, Number(e.target.value) || 12) });
   $("#k-news").onchange = (e) => saveVoice({ news_notify: e.target.checked });
   $("#k-news-topics").value = voiceSettings.news_topics || "";
   $("#k-news-topics").onchange = (e) => saveVoice({ news_topics: e.target.value });
@@ -815,13 +949,16 @@ loadVoiceSettings();
 
 // Aviso de aprendizaje: cuadro plegado debajo de la respuesta (se despliega o se descarta).
 function showMemoryNote(body, ev) {
-  const groups = [["Aprendí", ev.added], ["Actualicé", ev.updated], ["Olvidé", ev.deleted]]
+  const groups = [["Aprendí", ev.added], ["Actualicé", ev.updated], ["Olvidé", ev.deleted],
+                  ["📌 Compromiso", ev.commitments], ["📌 Cerré", ev.commitments_closed]]
     .filter(([, items]) => items?.length);
   if (!groups.length) return;
+  const onlyCommit = groups.every(([l]) => l.startsWith("📌"));
   const total = groups.reduce((n, [, items]) => n + items.length, 0);
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   let summaryText;
-  if (groups.length > 1) summaryText = `Actualicé mi memoria (${plural(total, "cambio", "cambios")})`;
+  if (onlyCommit) summaryText = ev.commitments?.length ? `Anoté ${plural(ev.commitments.length, "compromiso", "compromisos")}` : "Actualicé tus compromisos";
+  else if (groups.length > 1) summaryText = `Actualicé mi memoria (${plural(total, "cambio", "cambios")})`;
   else if (groups[0][0] === "Aprendí") summaryText = `Aprendí ${plural(total, "cosa nueva", "cosas nuevas")}`;
   else summaryText = `${groups[0][0]} ${plural(total, "recuerdo", "recuerdos")}`;
 

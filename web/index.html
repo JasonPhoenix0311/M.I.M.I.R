@@ -201,9 +201,27 @@
       </section>
 
       <section class="vs">
+        <h3>📌 Compromisos <span id="com-rate" class="hint"></span></h3>
+        <p class="hint">Cuando dices que harás algo con plazo («el viernes termino la landing»), Mimir lo anota solo. Al vencer revisa tu bitácora y tus commits: si ve que lo hiciste lo marca ✓; si no, te pregunta si lo hiciste, lo movemos o lo descartamos.</p>
+        <div id="com-list"></div>
+      </section>
+
+      <section class="vs">
+        <h3>🧭 Prioridades y desvío</h3>
+        <p class="hint">Dile a Mimir tus prioridades («este mes lo importante es Phoenix Office, luego Rangokit») y él compara con dónde se va tu tiempo real en VS Code, tus commits y tus compromisos. Solo ve el código: lo que haces fuera (ventas, llamadas) lo pregunta.</p>
+        <div id="drift-box"></div>
+        <label class="check"><input type="checkbox" id="k-drift"> <span><b>Balance semanal automático</b> (el
+          <select id="k-drift-day"><option value="0">lunes</option><option value="1">martes</option><option value="2">miércoles</option><option value="3">jueves</option><option value="4">viernes</option><option value="5">sábado</option><option value="6">domingo</option></select> desde las 9:00, en el chat)</span></label>
+        <div class="skill-actions"><button id="drift-now" class="btn-primary">📊 Generar balance ahora</button>
+          <button id="drift-clear" class="btn-ghost">Borrar prioridades</button></div>
+      </section>
+
+      <section class="vs">
         <h3>📒 Bitácora de trabajo (VS Code)</h3>
         <p class="hint">Mientras VS Code está abierto, Mimir anota en silencio tus avances (proyecto y archivo al frente, archivos modificados, commits). No lee tu código. Por la noche dile <b>«Luz Nocturna»</b> y te dará su retroalimentación en voz alta.</p>
         <label class="check"><input type="checkbox" id="k-work"> <span><b>Llevar la bitácora</b> de mis sesiones de trabajo</span></label>
+        <label class="check"><input type="checkbox" id="k-reentry"> <span><b>↩️ «¿Dónde me quedé?»</b> al volver a un proyecto que no tocaba desde hace
+          <input type="number" id="k-reentry-h" min="1" max="168" step="1" style="width:56px"> h (resumen en el chat). También puedes preguntárselo cuando quieras.</span></label>
         <div id="work-list"></div>
       </section>
 

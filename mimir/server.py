@@ -19,7 +19,7 @@ log = logging.getLogger("mimir.server")
 @asynccontextmanager
 async def lifespan(app):
     events.bind(asyncio.get_running_loop())
-    from . import mail, reminders
+    from . import commitments, drift, mail, reminders
 
     from . import documents, news, profile, worksession
 
@@ -29,6 +29,8 @@ async def lifespan(app):
     except Exception:
         log.exception("No se pudo unir las conversaciones al chat único")
     reminders.start()   # vigilante de recordatorios
+    commitments.start() # seguimiento de compromisos (te pide cuentas al vencer)
+    drift.start()       # balance semanal: prioridades vs. tiempo real
     mail.start()        # vigilante de Gmail (solo actúa si está configurado)
     worksession.start() # bitácora silenciosa de sesiones en VS Code
     news.start()        # noticias importantes (en hibernación o si las activas)
@@ -299,6 +301,61 @@ def docs_reindex():
     from . import documents
 
     documents.reindex()
+    return {"ok": True}
+
+
+@app.get("/api/commitments")
+def commitments_list():
+    from . import commitments
+
+    commitments.init()
+    return {"pending": [commitments.public(c) for c in commitments.list_pending()],
+            "closed": [commitments.public(c) for c in commitments.list_recent_closed()],
+            "stats": commitments.stats()}
+
+
+@app.post("/api/commitments/{cid}")
+def commitments_update(cid: int, body: dict):
+    """body: {"estado": "hecho"|"descartado"|"pendiente"} o {"estado": "movido", "dias": 1} / {"nueva_fecha": ...}."""
+    from datetime import date, timedelta
+
+    from . import commitments
+
+    estado = body.get("estado", "")
+    fecha = body.get("nueva_fecha", "")
+    if estado == "movido" and not fecha:
+        fecha = (date.today() + timedelta(days=int(body.get("dias", 1)))).isoformat()
+    r = commitments.tool_actualizar(cid, estado, fecha)
+    if "error" in r:
+        raise HTTPException(400, r["error"])
+    return r
+
+
+@app.get("/api/drift")
+def drift_status():
+    from . import drift
+
+    cmp_ = drift.compare(drift.activity(7))
+    last = drift.last_report()
+    return {"compare": cmp_, "priorities": drift.priorities(),
+            "last_report": {"created_at": last["created_at"]} if last else None,
+            "settings": {k: settings.get()[k] for k in ("drift_weekly", "drift_day")}}
+
+
+@app.post("/api/drift/report")
+def drift_report():
+    from . import drift
+
+    drift.start_report(7)
+    return {"ok": True}
+
+
+@app.delete("/api/drift/priorities")
+def drift_clear():
+    from . import drift
+
+    drift.PATH.unlink(missing_ok=True)
+    drift._cache.clear()
     return {"ok": True}
 
 

@@ -182,11 +182,29 @@ def build_system_prompt(mode: str, conversation: bool = False) -> str:
 
     parts.append(
         "Habilidades: puedes crear recordatorios con aviso en Windows (calcula la fecha exacta con la "
-        "fecha actual)" + (", revisar y leer su Gmail" if _mail_on() else "")
+        "fecha actual), llevar sus compromisos (se detectan solos al hablar; los revisas con "
+        "`listar_compromisos` y los cierras o mueves con `actualizar_compromiso`), decirle dónde se quedó "
+        "en un proyecto (`donde_me_quede`)" + (", revisar y leer su Gmail" if _mail_on() else "")
         + (", ver sus gustos y controlar su Spotify y crear playlists" if spotify.connected() else "")
         + ". No puedes enviar correos ni hacer compras. Si te pide algo fuera de tus habilidades, "
         "dilo con claridad (y con gracia) y propón la alternativa más cercana."
     )
+    from . import commitments
+
+    try:
+        block = commitments.prompt_block(user)
+    except Exception:  # la tabla aún no existe o la base está ocupada: no rompe el chat
+        block = ""
+    if block:
+        parts.append(block)
+    from . import drift
+
+    try:
+        block = drift.prompt_block(user)
+    except Exception:
+        block = ""
+    if block:
+        parts.append(block)
     from . import documents
 
     if documents.configured():

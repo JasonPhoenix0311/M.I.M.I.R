@@ -7,7 +7,7 @@ qué hechos duraderos guardar, actualizar u olvidar en la tabla `facts`.
 import logging
 import re
 
-from . import config, memory
+from . import commitments, config, memory
 from .brain import get_brain
 
 log = logging.getLogger("mimir.learning")
@@ -41,8 +41,9 @@ SCHEMA = {
             },
         },
         "delete": {"type": "array", "items": {"type": "integer"}},
+        "compromisos": commitments.EXTRACTION_SCHEMA,
     },
-    "required": ["add", "update", "delete"],
+    "required": ["add", "update", "delete", "compromisos"],
 }
 
 PROMPT = """\
@@ -78,11 +79,22 @@ hecho completo) en lugar de crear un duplicado.
 CafeLink, una tienda online de café de especialidad de Veracruz").
 - importance: 3 = esencial (identidad, proyecto principal, objetivo clave), 2 = útil, 1 = detalle.
 - Lo normal es que NO haya nada nuevo: entonces devuelve las tres listas vacías.
-"""
+
+{commitment_rules}"""
 
 # Mensajes demasiado cortos rara vez contienen algo que aprender: ahorramos cuota.
 MIN_CHARS = 25
 FORCE = re.compile(r"\b(recuerda|recuérdalo|apunta|anota|olvida|olvídalo|ya no)\b", re.IGNORECASE)
+# Frases cortas que suelen ser compromisos o su cierre ("mañana lo mando", "ya lo hice").
+COMMIT_HINT = re.compile(r"\b(hoy|mañana|lunes|martes|miércoles|jueves|viernes|sábado|domingo|semana|"
+                         r"termin\w*|entreg\w*|mand\w*|envi\w*|hice|hecho|listo|quedó|muevo|dejo)\b",
+                         re.IGNORECASE)
+
+
+def _now() -> str:
+    from .personality import _now_text
+
+    return _now_text()
 
 
 def _format_facts(facts: list[dict]) -> str:
@@ -98,7 +110,7 @@ async def learn(conversation_id: int, user_msg: str, reply: str) -> dict:
     changes = {"added": [], "updated": [], "deleted": []}
     if not config.LEARNING:
         return changes
-    if len(user_msg) < MIN_CHARS and not FORCE.search(user_msg):
+    if len(user_msg) < MIN_CHARS and not FORCE.search(user_msg) and not COMMIT_HINT.search(user_msg):
         return changes
 
     facts = memory.list_facts()
@@ -109,6 +121,8 @@ async def learn(conversation_id: int, user_msg: str, reply: str) -> dict:
         facts=_format_facts(facts),
         user_msg=user_msg[:4000],
         reply=reply[:2500],
+        commitment_rules=commitments.EXTRACTION_RULES.format(
+            user=user, now=_now(), pending=commitments.extraction_context()),
     )
     result = await get_brain().complete_json(prompt, SCHEMA, config.MEMORY_MODELS)
 
@@ -140,6 +154,13 @@ async def learn(conversation_id: int, user_msg: str, reply: str) -> dict:
         if old and old["source"] != "manual":
             memory.delete_fact(fid)
             changes["deleted"].append(old["content"])
+
+    try:
+        done = commitments.apply_extraction(result.get("compromisos") or {}, conversation_id)
+        changes["commitments"] = done["nuevos"]
+        changes["commitments_closed"] = done["cerrados"]
+    except Exception:
+        log.exception("Compromisos")
 
     if any(changes.values()):
         log.info("memoria actualizada: %s", changes)

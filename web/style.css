@@ -158,6 +158,11 @@ body.focus #mic { opacity: .35; pointer-events: none; }
 .rem:hover { background: var(--panel-2); }
 .rem .txt { flex: 1; }
 .rem .when { color: var(--accent-2); font-size: 12px; white-space: nowrap; }
+.rem .acts { display: flex; gap: 2px; }
+.rem .acts .icon-btn { font-size: 12px; padding: 2px 6px; }
+.rem.overdue .when { color: #ff9b6a; }
+.rem.closed { opacity: .55; }
+#com-rate { font-weight: normal; font-size: 12px; }
 .skill-status { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .pill { font-size: 12px; padding: 2px 10px; border-radius: 10px; border: 1px solid var(--line); }
 .pill.ok { color: #4ade80; border-color: #4ade80; }
@@ -289,3 +294,14 @@ body.focus #mic { opacity: .35; pointer-events: none; }
   header { padding: 10px 16px; gap: 10px; }
   .msg, #composer { padding-left: 16px; padding-right: 16px; }
 }
+
+/* Prioridades y desvío */
+.drift-row { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 8px; align-items: center; padding: 3px 8px; font-size: 13px; }
+.drift-row .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drift-row .track { position: relative; height: 8px; background: var(--panel-2); border-radius: 4px; }
+.drift-row .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-2); border-radius: 4px; }
+.drift-row .goal { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; opacity: .8; }
+.drift-row .num { color: var(--accent-2); font-size: 12px; white-space: nowrap; }
+.drift-row.warn .fill { background: #ff9b6a; }
+.drift-row.warn .num { color: #ff9b6a; }
+#k-drift-day { padding: 1px 4px; }

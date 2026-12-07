@@ -89,6 +89,10 @@ def _parse_title(title: str) -> tuple[str | None, str | None]:
         return None, None
     if len(parts) == 1:
         return None, parts[0]
+    # Área de trabajo con varias carpetas: si el título incluye la carpeta activa
+    # ("archivo - carpeta - Untitled (Workspace)"), el proyecto es esa carpeta.
+    if len(parts) >= 3 and "(workspace)" in parts[-1].lower():
+        return parts[0], parts[-2]
     return parts[0], parts[-1]
 
 
@@ -127,8 +131,8 @@ def _git_commits(root: Path, since: float) -> list[str]:
         return []
     try:
         r = subprocess.run(["git", "-C", str(root), "log", f"--since=@{int(since)}", "--pretty=format:%h %s"],
-                           capture_output=True, text=True, timeout=10,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return [x for x in r.stdout.splitlines() if x.strip()][:20]
     except Exception:
         return []
@@ -203,6 +207,12 @@ class Tracker:
                     if file:
                         key = f"{project}/{file}" if project else file
                         s["files"][key] = s["files"].get(key, 0) + SAMPLE_SECONDS
+                    try:  # «¿dónde me quedé?» al volver a un proyecto tras horas sin tocarlo
+                        from . import reentry
+
+                        reentry.on_focus(project, s["id"])
+                    except Exception:
+                        log.exception("¿Dónde me quedé?")
                 if time.time() - self.session["last_save"] > 120:
                     self._save()
                 interval = float(settings.get()["work_notes_minutes"]) * 60

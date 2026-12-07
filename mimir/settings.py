@@ -18,8 +18,12 @@ DEFAULTS = {
     "music_suggestions": True,       # comentarios/sugerencias según lo que escuchas en Spotify
     "work_tracking": True,           # bitácora silenciosa de tus sesiones en VS Code
     "work_notes_minutes": 40.0,      # cada cuánto redactar notas de avance durante la sesión
+    "reentry_brief": True,           # «¿dónde me quedé?» al volver a un proyecto
+    "reentry_hours": 12.0,           # horas sin tocarlo para que cuente como «volver»
     "news_notify": False,            # noticias importantes también fuera de la hibernación
     "news_topics": "",               # temas separados por comas ("" = temas por defecto)
+    "drift_weekly": True,            # balance semanal: prioridades vs. tiempo real
+    "drift_day": 0.0,                # día del balance (0 lunes … 6 domingo), desde las 9:00
     # --- Voz de Mimir
     "tts_engine": "edge",            # "edge" (online, Microsoft) o "piper" (local, sin internet)
     "edge_voice": config.VOICE,
