@@ -1,6 +1,78 @@
 # M.I.M.I.R
 
-Asesor, mentor, consultor y organizador personal con IA.
+**Asistente personal con IA generativa para Windows: asesor, mentor y organizador que conversa por voz, recuerda, investiga y lee tus documentos.**
+
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![Gemini](https://img.shields.io/badge/LLM-Gemini%20%2F%20Gemma-8E75B2)
+![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-green)
+
+> *English summary:* M.I.M.I.R is a personal generative-AI assistant for Windows. It combines an
+> LLM agent with tool calling (web search, document reading, reminders, Gmail, Spotify), long-term
+> memory extracted automatically from conversations, local retrieval over your files (SQLite FTS5),
+> and a fully local voice pipeline (Whisper STT, two-stage wake word, custom TTS signature). It runs
+> on free API tiers and a 7 GB RAM laptop without a GPU. Built and used daily by its author.
+
+<!-- Demo: añade aquí una captura o GIF, por ejemplo docs/demo.gif -->
+
+## Qué demuestra este proyecto
+
+| Área | Implementación |
+|---|---|
+| **Agente con herramientas** | Bucle de *function calling* de varios pasos: el modelo decide cuándo buscar en la web, leer páginas o documentos, crear recordatorios, consultar Gmail o controlar Spotify ([brain.py](mimir/brain.py), [tools.py](mimir/tools.py)). |
+| **RAG local** | Índice SQLite FTS5 de tus carpetas autorizadas (PDF, Word, Excel, PowerPoint, código) y de tus conversaciones pasadas; la búsqueda no gasta cuota ([documents.py](mimir/documents.py)). |
+| **Memoria a largo plazo** | Un modelo secundario extrae hechos de cada intercambio y decide qué añadir, actualizar u olvidar, con salida JSON estructurada ([learning.py](mimir/learning.py)). |
+| **Ingeniería de prompts** | Prompt de sistema dinámico: personalidad con nivel de sarcasmo, relación que evoluciona con el tiempo, modos de trabajo, entrevista guiada y contexto de habilidades ([personality.py](mimir/personality.py), [training.py](mimir/training.py)). |
+| **Fiabilidad con capa gratuita** | Rotación entre 5 modelos según cuota o errores (429/5xx), tiempo máximo para la primera respuesta y enfriamiento por modelo. |
+| **Voz local** | faster-whisper en CPU, palabra de activación con doble filtro (Whisper tiny + confirmación + detector de voz Silero), conversación continua *half-duplex* y voz con "firma" DSP propia ([voice.py](mimir/voice.py), [tts.py](mimir/tts.py)). |
+| **Producto real** | App de escritorio (núcleo de ~80 MB, ventana WebView2 bajo demanda), orbe de voz, menú de arranque, notificaciones de Windows y permisos de solo lectura con protección de secretos. |
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    U([Usuario]) -- texto --> UI[Interfaz web<br/>WebView2]
+    U -- voz --> STT[Whisper local<br/>+ palabra de activación]
+    STT --> API
+    UI --> API[FastAPI<br/>server.py]
+    API --> P[Prompt dinámico<br/>personalidad · modo · memoria]
+    P --> B[Agente<br/>brain.py]
+    B <--> G[(Gemini / Gemma<br/>rotación de modelos)]
+    B <--> T{Herramientas}
+    T --> W[Web: Tavily · Yahoo · DDG · Wikipedia]
+    T --> D[Documentos<br/>índice FTS5 local]
+    T --> M[Memoria<br/>SQLite]
+    T --> S[Recordatorios · Gmail · Spotify]
+    B --> L[Extractor de hechos<br/>learning.py] --> M
+    API --> TTS[Voz: Edge / Piper<br/>+ firma DSP] --> U
+```
+
+## Instalación rápida
+
+Requisitos: Windows 10/11 y Python 3.12 o superior.
+
+```bat
+git clone https://github.com/<tu-usuario>/Mimir.git
+cd Mimir
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+copy .env.example .env
+```
+
+Abre `.env`, pega tu clave gratuita de Gemini (https://aistudio.google.com/apikey) y arranca con
+`.venv\Scripts\pythonw.exe desktop.py`. Opcional: voz 100 % local con
+`pip install -r requirements-piper.txt` (ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+
+## Licencia
+
+Código bajo licencia [MIT](LICENSE) © 2026 Erick Mauricio Ramirez Arias. Las librerías, modelos,
+voces y servicios de terceros conservan sus propias licencias y términos:
+ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Proyecto independiente, sin relación con
+Google, Spotify, Microsoft ni Grafana Labs.
+
+---
+
+# Guía de uso
 
 ## Al encender el PC (menú de arranque)
 Con «Iniciar con Windows» activado, aparece una consola de Mimir que pregunta cómo empezar

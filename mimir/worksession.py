@@ -81,7 +81,7 @@ def _foreground_vscode_title() -> str | None:
 
 
 def _parse_title(title: str) -> tuple[str | None, str | None]:
-    """'● app.js - Orion - Visual Studio Code' -> ('app.js', 'Orion')."""
+    """'● app.js - Atlas - Visual Studio Code' -> ('app.js', 'Atlas')."""
     parts = [p.strip() for p in title.replace("●", "").split(" - ")]
     if parts and parts[-1].startswith("Visual Studio Code"):
         parts = parts[:-1]

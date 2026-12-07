@@ -1,0 +1,4 @@
+# Opcional: voz 100 % local con Piper (licencia GPL-3.0, se instala aparte).
+# pip install -r requirements-piper.txt
+# Voces: https://huggingface.co/rhasspy/piper-voices (archivos .onnx + .onnx.json en data/voices/)
+piper-tts>=1.3

@@ -127,7 +127,7 @@ def _resolve(ruta: str) -> Path:
     else:
         for r in roots:
             candidates.append(r / ruta)
-            # "Orion/README.md" cuando la raíz autorizada se llama "Orion"
+            # "Atlas/README.md" cuando la raíz autorizada se llama "Atlas"
             parts = Path(ruta).parts
             if parts and parts[0].lower() == r.name.lower():
                 candidates.append(r.joinpath(*parts[1:]))
@@ -555,7 +555,7 @@ DECLARATIONS = [
         "parameters_json_schema": {
             "type": "object",
             "properties": {"ruta": {"type": "string", "description": "Ruta absoluta o relativa a una carpeta "
-                                    "autorizada (p. ej. 'Orion/docs'). Vacía = carpetas autorizadas."}},
+                                    "autorizada (p. ej. 'Atlas/docs'). Vacía = carpetas autorizadas."}},
         },
     },
     {
