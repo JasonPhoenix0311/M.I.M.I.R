@@ -52,8 +52,8 @@ flowchart LR
 Requisitos: Windows 10/11 y Python 3.12 o superior.
 
 ```bat
-git clone https://github.com/<tu-usuario>/Mimir.git
-cd Mimir
+git clone https://github.com/JasonPhoenix0311/M.I.M.I.R.git
+cd M.I.M.I.R
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 copy .env.example .env
