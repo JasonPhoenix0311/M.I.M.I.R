@@ -205,6 +205,25 @@ voz alta (breve, natural; el código queda en pantalla sin leerse) y vuelve a es
   activa *"interrumpir hablando"* en 🎚️ Voz y escucha. Ahí también se ajusta la pausa de fin de turno.
 - Funciona con cualquier modo (Desarrollo, Emprendimiento…). Cada turno gasta 1 petición de cuota.
 
+## 📱 Mimir en el celular (Android)
+
+Mimir se instala en el celular como app (PWA) y se conecta a tu PC por **Tailscale**, una red
+privada gratuita: funciona fuera de casa, con HTTPS, sin abrir puertos ni exponer Mimir a internet.
+
+1. En el `.env` del PC añade una contraseña de al menos 8 caracteres: `MIMIR_REMOTE_PASSWORD=...`
+   y reinicia Mimir.
+2. Instala Tailscale en el PC (https://tailscale.com/download) y en el celular (Play Store), con la
+   misma cuenta.
+3. En el PC, en una terminal: `tailscale serve --bg 8000`. Te dará una dirección
+   `https://<tu-pc>.<tu-red>.ts.net`.
+4. Ábrela en Chrome del celular, entra con la contraseña y en el menú ⋮ elige **Instalar app**.
+
+En el celular: el mismo chat y memoria, compromisos, recordatorios y balances. El botón 🎙️ usa el
+dictado de Android. Por seguridad, desde el celular **no** se puede encender el micrófono del PC, usar
+el modo concentración, manejar sus ventanas ni dar permisos de carpetas. La sesión dura 90 días;
+el botón 🚪 la cierra. El PC tiene que estar encendido (en una fase posterior, el cerebro de Mimir
+pasará a un servidor propio).
+
 ## Estructura
 ```
 mimir/config.py       configuración (.env)

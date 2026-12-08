@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>M.I.M.I.R</title>
   <link rel="icon" href="/static/mimir.ico">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#050b14">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
@@ -17,6 +20,7 @@
     <button id="open-memory" class="btn-ghost">🧠 Memoria <span id="fact-count"></span></button>
     <button id="open-voice" class="btn-ghost">🎚️ Voz y escucha</button>
     <button id="open-skills" class="btn-ghost">⚡ Habilidades <span id="rem-count"></span></button>
+    <button id="remote-logout" class="btn-ghost remote-only" title="Cierra la sesión de este dispositivo">🚪 Cerrar sesión</button>
     <ul id="conv-list" hidden></ul>
     <div class="side-spacer"></div>
     <div id="model-info"></div>

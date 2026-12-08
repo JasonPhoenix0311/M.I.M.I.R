@@ -307,3 +307,15 @@ body.focus #mic { opacity: .35; pointer-events: none; }
 .drift-row.warn .fill { background: #ff9b6a; }
 .drift-row.warn .num { color: #ff9b6a; }
 #k-drift-day { padding: 1px 4px; }
+
+/* Acceso remoto (celular) */
+.remote-only { display: none; }
+body.remote .remote-only { display: block; }
+body.remote #focus-btn, body.remote #wake-badge, body.remote #yield-badge { display: none !important; }
+@media (max-width: 760px) {
+  body { height: 100dvh; }
+  #composer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  #composer textarea, #composer input { font-size: 16px; } /* evita el zoom automático de Android */
+  #mic, #send { min-width: 44px; min-height: 44px; }
+  .modal-box { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050b14">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <title>Mimir · Entrar</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #050b14; color: #cfe8ff;
+           font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    form { width: min(340px, 88vw); text-align: center; }
+    img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 0 40px #35d0ff44; }
+    h1 { font-size: 22px; letter-spacing: 3px; margin: 18px 0 4px; }
+    p { opacity: .7; margin: 0 0 22px; font-size: 14px; }
+    input { width: 100%; box-sizing: border-box; padding: 14px; border-radius: 10px; border: 1px solid #1d3a55;
+            background: #0b1726; color: #e8f6ff; font-size: 16px; }
+    button { width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 10px; background: #35d0ff;
+             color: #04111c; font-weight: 700; font-size: 16px; }
+    button:disabled { opacity: .6; }
+    #err { color: #ff9b6a; min-height: 20px; margin-top: 12px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <form id="f">
+    <img src="/static/icons/icon-192.png" alt="">
+    <h1>M.I.M.I.R</h1>
+    <p>Acceso desde fuera de tu PC</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Contraseña" required autofocus>
+    <button id="go">Entrar</button>
+    <div id="err"></div>
+  </form>
+  <script>
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+    const f = document.getElementById("f"), go = document.getElementById("go"), err = document.getElementById("err");
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      go.disabled = true; err.textContent = "";
+      try {
+        const device = /Android/i.test(navigator.userAgent) ? "Android" : navigator.platform || "Navegador";
+        const r = await fetch("/api/remote/login", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: document.getElementById("pw").value, device }) });
+        if (r.ok) { location.replace("/"); return; }
+        err.textContent = (await r.json()).detail || "No se pudo entrar.";
+      } catch { err.textContent = "No llego a Mimir. ¿Está encendido el PC y conectado Tailscale?"; }
+      go.disabled = false;
+    };
+  </script>
+</body>
+</html>

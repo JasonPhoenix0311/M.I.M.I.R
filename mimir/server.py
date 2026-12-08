@@ -5,12 +5,12 @@ import json
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, events, learning, memory, personality, settings
+from . import config, events, learning, memory, personality, remote, settings
 from .brain import get_brain
 
 log = logging.getLogger("mimir.server")
@@ -82,14 +82,80 @@ def index():
     return FileResponse(config.WEB_DIR / "index.html")
 
 
+# ---------------------------------------------------------------- acceso remoto (celular)
+
+@app.middleware("http")
+async def remote_guard(request: Request, call_next):
+    """Desde el PC, todo como siempre; desde fuera (celular por Tailscale), con sesión y límites."""
+    if remote.is_local(request):
+        return await call_next(request)
+    path = request.url.path
+    if remote.needs_session(path) and not remote.valid(request.cookies.get(remote.COOKIE)):
+        if path.startswith("/api/"):
+            return JSONResponse({"detail": "Inicia sesión en Mimir."}, status_code=401)
+        return RedirectResponse("/login")
+    if remote.local_only(path):
+        return JSONResponse({"detail": "Esto solo se puede hacer desde el PC."}, status_code=403)
+    return await call_next(request)
+
+
+@app.get("/login")
+def login_page():
+    return FileResponse(config.WEB_DIR / "login.html")
+
+
+@app.post("/api/remote/login")
+async def remote_login(request: Request, body: dict):
+    ok, error = await asyncio.to_thread(remote.check_password, str(body.get("password", "")), remote.client_ip(request))
+    if not ok:
+        raise HTTPException(401, error)
+    token = remote.create_session(str(body.get("device") or request.headers.get("user-agent", "")))
+    log.info("Nueva sesión remota desde %s", remote.client_ip(request))
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(remote.COOKIE, token, max_age=remote.SESSION_DAYS * 86400, httponly=True,
+                    secure=True, samesite="lax", path="/")
+    return resp
+
+
+@app.post("/api/remote/logout")
+def remote_logout(request: Request):
+    remote.revoke(request.cookies.get(remote.COOKIE))
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(remote.COOKIE, path="/")
+    return resp
+
+
+@app.get("/api/remote/sessions")
+def remote_sessions():
+    return {"enabled": remote.enabled(), "sessions": remote.sessions()}
+
+
+@app.delete("/api/remote/sessions")
+def remote_revoke_all():
+    return {"revoked": remote.revoke_all()}
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(config.WEB_DIR / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    # Desde la raíz, para que controle toda la app.
+    return FileResponse(config.WEB_DIR / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/orb")
 def orb_page():
     return FileResponse(config.WEB_DIR / "orb.html")
 
 
 @app.get("/api/info")
-def info():
+def info(request: Request):
     return {
+        "remote": not remote.is_local(request),
         "model": config.MODEL,
         "user": config.USER_NAME,
         "modes": {k: v["label"] for k, v in personality.MODES.items()},
@@ -473,9 +539,11 @@ def get_settings():
 
 
 @app.patch("/api/settings")
-def patch_settings(changes: dict):
+def patch_settings(changes: dict, request: Request):
     from . import voice
 
+    if not remote.is_local(request):  # el micrófono del PC no se toca desde el celular
+        changes = {k: v for k, v in changes.items() if k not in remote.LOCAL_ONLY_SETTINGS}
     before = settings.get()
     after = settings.update(changes)
     if voice.conversation.running:

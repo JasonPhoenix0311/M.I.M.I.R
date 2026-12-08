@@ -33,8 +33,57 @@ function addMessage(role, content) {
   return body;
 }
 
+// ---------------------------------------------------------------- acceso remoto (celular)
+
+let isRemote = false;
+
+function enableRemoteMode() {
+  isRemote = true;
+  document.body.classList.add("remote");
+  // Si la sesión caduca, de vuelta al login.
+  const orig = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const r = await orig(...args);
+    if (r.status === 401 && !String(args[0]).includes("/api/remote/login")) location.replace("/login");
+    return r;
+  };
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+// Dictado del celular: usa el reconocimiento de voz de Android (Chrome), no el micrófono del PC.
+let phoneRec = null;
+function phoneListen() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { $("#status").textContent = "Este navegador no permite dictado: usa el micrófono del teclado."; return; }
+  if (phoneRec) { phoneRec.stop(); return; }
+  stopSpeaking();
+  const rec = new SR();
+  rec.lang = "es-MX"; rec.interimResults = true; rec.continuous = false;
+  let finalText = "";
+  rec.onstart = () => setMic("listening");
+  rec.onresult = (e) => {
+    let interim = ""; finalText = "";
+    for (const r of e.results) (r.isFinal ? (finalText += r[0].transcript) : (interim += r[0].transcript));
+    input.value = (finalText + interim).trim();
+    input.dispatchEvent(new Event("input"));
+  };
+  rec.onerror = (e) => { if (e.error !== "no-speech" && e.error !== "aborted") $("#status").textContent = `Dictado: ${e.error}`; };
+  rec.onend = () => {
+    phoneRec = null;
+    setMic("idle");
+    const text = finalText.trim();
+    if (!text) return;
+    if (busy || voiceSettings?.review_before_send) { input.focus(); return; } // se queda para revisarlo
+    input.value = ""; input.dispatchEvent(new Event("input"));
+    send(text, { voice: true });
+  };
+  phoneRec = rec;
+  rec.start();
+}
+
 async function loadInfo() {
   const info = await (await fetch("/api/info")).json();
+  if (info.remote && !isRemote) enableRemoteMode();
   for (const [k, label] of Object.entries(info.modes)) {
     modeSel.add(new Option(label, k));
   }
@@ -323,6 +372,7 @@ async function speakOnly(ev) {
 }
 
 function startListening() {
+  if (isRemote) return phoneListen();
   stopSpeaking();
   fetch("/api/voice/listen", { method: "POST" });
 }
@@ -356,6 +406,8 @@ function connectEvents() {
   const es = new EventSource("/api/events");
   es.onmessage = (e) => {
     const ev = JSON.parse(e.data);
+    if (isRemote && ["voice_state", "voice_text", "wake", "wake_state", "conversation_state", "speak",
+                     "voice_owner", "barge_in", "mic_level", "mic_yield"].includes(ev.type)) return;
     if (ev.type === "voice_state") {
       setMic(ev.state, ev.message);
       if (ev.ready) chime(true); // micrófono abierto: ya puedes hablar
@@ -1096,6 +1148,11 @@ modeSel.onchange = () => localStorage.setItem("mimir-mode", modeSel.value);
 webBox.onchange = () => localStorage.setItem("mimir-web", webBox.checked ? "1" : "0");
 $("#new-chat").onclick = newChat;
 $("#toggle-side").onclick = () => $("#sidebar").classList.toggle("open");
+$("#remote-logout").onclick = async () => {
+  if (!confirm("¿Cerrar la sesión de Mimir en este dispositivo?")) return;
+  await fetch("/api/remote/logout", { method: "POST" });
+  location.replace("/login");
+};
 
 loadInfo().then(() => { loadInfo.greeting = $("#greeting")?.textContent; loadMainChat(); });
 input.focus();
