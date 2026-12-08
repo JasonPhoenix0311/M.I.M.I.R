@@ -30,6 +30,7 @@
         <h1>M.I.M.I.R</h1>
         <span id="status">En línea</span>
         <span id="wake-badge" hidden title="Di «Mimir» para hablarle">👂 Escuchando «Mimir»</span>
+        <span id="yield-badge" hidden title="Otra app está usando el micrófono; Mimir lo retomará al terminar">🎙️ Micro cedido</span>
       </div>
       <div class="controls">
         <select id="mode" title="Modo de trabajo"></select>
@@ -140,6 +141,8 @@
         </div>
         <label class="check"><input type="checkbox" id="s-wake"> <span><b>Palabra de activación:</b> di «Mimir» para hablarle, sin pulsar nada
           <small>Escucha en segundo plano (~75 MB). El audio se procesa en tu PC.</small></span></label>
+        <label class="check"><input type="checkbox" id="s-yield"> <span><b>Ceder el micrófono</b> cuando otra app lo use (Discord, Meet, Teams, Zoom, OBS…)
+          <small>Mimir deja de escuchar mientras estás en llamada y se reactiva solo al colgar.</small></span></label>
         <label class="check"><input type="checkbox" id="s-review"> <span><b>Revisar antes de enviar:</b> deja la frase en el cuadro de texto para corregirla</span></label>
         <label class="block">Vocabulario personal <small>(nombres, marcas o términos que confunde; separados por comas)</small>
           <textarea id="s-vocab" rows="2" placeholder="Atlas, FastAPI, Shopify, Supabase…"></textarea></label>

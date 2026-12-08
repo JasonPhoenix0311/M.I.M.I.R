@@ -192,7 +192,7 @@ def brief(project: str, exclude_id: int | None = None) -> str:
     data = gather(project, exclude_id)
     msg = BRIEF_PROMPT.format(user=config.USER_NAME or "el usuario", project=project,
                               when=data["ultima_vez"], data=json.dumps(data, ensure_ascii=False, indent=1))
-    return get_brain().generate_sync(personality.build_system_prompt("desarrollo"), msg)
+    return get_brain().generate_sync(personality.build_system_prompt("desarrollo"), msg, config.BACKGROUND_MODELS)
 
 
 def _deliver(project: str, exclude_id: int | None, gap_h: float):

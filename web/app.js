@@ -363,6 +363,10 @@ function connectEvents() {
     else if (ev.type === "voice_text") onVoiceText(ev);
     else if (ev.type === "wake") { stopSpeaking(); chime(); $("#status").textContent = "👂 Te escucho…"; }
     else if (ev.type === "wake_state") $("#wake-badge").hidden = !ev.on;
+    else if (ev.type === "mic_yield") {
+      $("#yield-badge").hidden = !ev.on;
+      if (ev.on) $("#yield-badge").title = `${ev.apps} está usando el micrófono; Mimir lo retomará al terminar`;
+    }
     else if (ev.type === "conversation_state") onConversationState(ev);
     else if (ev.type === "notification") showNotification(ev);
     else if (ev.type === "voice_owner") voiceOwner = ev.owner;
@@ -901,6 +905,7 @@ function renderVoicePanel() {
   fillSelect($("#s-mic"), [["", "Predeterminado de Windows"], ...o.mics.map((m) => [m.name, m.name])], s.mic_device);
   fillSelect($("#s-stt"), Object.entries(o.stt_models), s.stt_model);
   $("#s-wake").checked = s.wake_word;
+  $("#s-yield").checked = s.mic_yield;
   $("#s-review").checked = s.review_before_send;
   $("#s-handsfree").checked = s.hands_free;
   $("#s-vocab").value = s.vocabulary;
@@ -927,6 +932,7 @@ $("#s-voice").onchange = (e) =>
 $("#s-mic").onchange = (e) => saveVoice({ mic_device: e.target.value });
 $("#s-stt").onchange = (e) => saveVoice({ stt_model: e.target.value });
 $("#s-wake").onchange = (e) => saveVoice({ wake_word: e.target.checked });
+$("#s-yield").onchange = (e) => saveVoice({ mic_yield: e.target.checked });
 $("#s-review").onchange = (e) => saveVoice({ review_before_send: e.target.checked });
 $("#s-handsfree").onchange = (e) => saveVoice({ hands_free: e.target.checked });
 $("#s-interrupt").onchange = (e) => saveVoice({ conversation_interrupt: e.target.checked });

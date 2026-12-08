@@ -31,6 +31,9 @@ async def lifespan(app):
     reminders.start()   # vigilante de recordatorios
     commitments.start() # seguimiento de compromisos (te pide cuentas al vencer)
     drift.start()       # balance semanal: prioridades vs. tiempo real
+    from . import micguard
+
+    micguard.start()    # cede el micrófono a Discord/Meet/Teams… y lo retoma al terminar
     mail.start()        # vigilante de Gmail (solo actúa si está configurado)
     worksession.start() # bitácora silenciosa de sesiones en VS Code
     news.start()        # noticias importantes (en hibernación o si las activas)

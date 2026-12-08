@@ -21,6 +21,9 @@ log = logging.getLogger("mimir.brain")
 
 # Segundos máximos hasta el primer fragmento de respuesta; después, se prueba otro modelo.
 FIRST_RESPONSE_TIMEOUT = 15
+# Al último modelo que queda no lo cortamos tan pronto: lento es mejor que ninguna respuesta
+# (gemma-4-31b puede tardar ~20 s en empezar cuando Google está saturado).
+LAST_RESORT_TIMEOUT = 60
 
 
 @dataclass
@@ -63,9 +66,16 @@ def _friendly(e: Exception, model: str) -> str:
 
 def _cooldown_for(e: errors.APIError) -> float:
     """Cuánto tiempo dejar 'descansar' un modelo tras un error."""
+    import re
+
     code = getattr(e, "code", None)
     text = str(e)
     if code == 429:
+        # Google dice cuánto falta para que se libere (en el diario, hasta la medianoche del
+        # Pacífico): no tiene sentido volver a intentarlo antes.
+        m = re.search(r"retryDelay['\"]?:\s*['\"](\d+(?:\.\d+)?)s", text)
+        if m:
+            return max(60.0, float(m.group(1)))
         return 3600 if "PerDay" in text or "per day" in text.lower() else 60
     if code in (500, 502, 503, 504):
         return 30
@@ -214,13 +224,14 @@ class GeminiBrain(Brain):
                                           response_json_schema=schema, temperature=0.2)
         return json.loads(self._sync_call(models, prompt, cfg).text or "{}")
 
-    def generate_sync(self, system: str, message: str) -> str:
+    def generate_sync(self, system: str, message: str, models: list[str] | None = None) -> str:
         cfg = types.GenerateContentConfig(system_instruction=system, temperature=0.8)
-        return (self._sync_call(self.models, message, cfg).text or "").strip()
+        return (self._sync_call(models or self.models, message, cfg).text or "").strip()
 
     async def _step(self, contents, cfg):
         """Una llamada al modelo, con rotación si el actual falla antes de responder."""
         tried = []
+        last_error: Exception | None = None
         while True:
             candidates = [m for m in self._available() if m not in tried]
             if not candidates:
@@ -228,17 +239,19 @@ class GeminiBrain(Brain):
             model = candidates[0]
             tried.append(model)
             started = False
+            last_chance = len(candidates) == 1
+            first_timeout = LAST_RESORT_TIMEOUT if last_chance else FIRST_RESPONSE_TIMEOUT
             try:
                 # Si un modelo saturado no empieza a responder pronto, no esperamos: al siguiente.
                 stream = await asyncio.wait_for(
                     self.client.aio.models.generate_content_stream(model=model, contents=contents, config=cfg),
-                    timeout=FIRST_RESPONSE_TIMEOUT,
+                    timeout=first_timeout,
                 )
                 it = stream.__aiter__()
                 first = True
                 while True:
                     try:
-                        resp = await (asyncio.wait_for(it.__anext__(), timeout=FIRST_RESPONSE_TIMEOUT)
+                        resp = await (asyncio.wait_for(it.__anext__(), timeout=first_timeout)
                                       if first else it.__anext__())
                     except StopAsyncIteration:
                         break

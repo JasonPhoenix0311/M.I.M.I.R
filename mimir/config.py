@@ -38,6 +38,16 @@ MEMORY_MODELS = [
     ).split(",")
     if m.strip()
 ]
+# Textos que Mimir escribe por iniciativa propia (balance semanal, «¿dónde me quedé?»): empiezan
+# por los modelos con más cuota para no gastar los Flash (20 peticiones/día cada uno) del chat.
+BACKGROUND_MODELS = [
+    m.strip()
+    for m in os.getenv(
+        "MIMIR_BACKGROUND_MODELS",
+        "gemini-3.5-flash-lite,gemma-4-31b-it,gemini-3.8-flash,gemini-3.5-flash,gemini-3.6-flash",
+    ).split(",")
+    if m.strip()
+]
 # Desactiva el aprendizaje automático poniendo MIMIR_LEARNING=0 en .env.
 LEARNING = os.getenv("MIMIR_LEARNING", "1").strip() != "0"
 # Máximo de hechos que se incluyen en cada mensaje (los más importantes y recientes).

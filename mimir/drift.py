@@ -327,7 +327,7 @@ def generate_report(days: int = 7, week: str = "manual") -> str | None:
     facts = [f"- {f['content']}" for f in memory.list_facts() if f["category"] in ("objetivo", "proyecto")][:15]
     msg = REPORT_PROMPT.format(user=user, days=days, data=json.dumps(cmp_, ensure_ascii=False, indent=1),
                                facts="\n".join(facts) or "(ninguno todavía)")
-    text = get_brain().generate_sync(personality.build_system_prompt("general"), msg)
+    text = get_brain().generate_sync(personality.build_system_prompt("general"), msg, config.BACKGROUND_MODELS)
     if not text:
         return None
     with memory._db() as conn:

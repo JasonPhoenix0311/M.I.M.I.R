@@ -38,6 +38,7 @@ DEFAULTS = {
     "vocabulary": "",                # palabras que debe reconocer bien, separadas por comas
     "review_before_send": False,     # dejar la frase en el cuadro de texto en vez de enviarla
     "wake_word": False,              # escuchar "Mimir" en segundo plano
+    "mic_yield": True,               # ceder el micrófono si otra app lo usa (Discord, Meet…) y retomarlo después
     # --- Conversación
     "hands_free": False,             # tras responder hablando, vuelve a escuchar solo
     "conversation_silence": 1.1,     # modo concentración: pausa (s) que marca el fin de tu turno

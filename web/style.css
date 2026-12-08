@@ -127,6 +127,8 @@ body.speaking .core .dot { animation: pulse .5s ease-in-out infinite; background
 
 #wake-badge { display: block; font-size: 11px; color: var(--accent-2); }
 #wake-badge[hidden] { display: none; }
+#yield-badge { display: block; font-size: 11px; color: #ff9b6a; }
+#yield-badge[hidden] { display: none; }
 
 /* ---------- Modo concentración ---------- */
 #focus-btn {

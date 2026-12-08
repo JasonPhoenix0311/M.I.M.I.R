@@ -260,6 +260,9 @@ def _rms(block: np.ndarray) -> float:
 
 # Se asigna desde la app de escritorio: muestra la ventana al activarse por voz.
 on_activate = None
+# El guardián del micrófono (micguard.py) lo pone a True mientras otra app (Discord, Meet…)
+# usa el micrófono: la palabra de activación no arranca hasta que lo suelte.
+mic_blocked = False
 
 # Quién atiende lo que dices: "main" (ventana de Mimir) u "orb" (orbe de la esquina).
 # Así nunca responden los dos a la misma frase.
@@ -442,6 +445,9 @@ class WakeWord:
         return self.thread is not None and self.thread.is_alive()
 
     def set_enabled(self, on: bool):
+        if on and mic_blocked:
+            log.info("Palabra de activación en espera: otra app está usando el micrófono")
+            return
         if on and not self.running:
             self.stop_evt.clear()
             self.thread = threading.Thread(target=self._run, daemon=True, name="palabra-activacion")
