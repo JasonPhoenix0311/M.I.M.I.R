@@ -290,7 +290,7 @@ body.focus #mic { opacity: .35; pointer-events: none; }
   #fact-form { flex-wrap: wrap; }
   .fact .icon-btn { visibility: visible; }
   #sidebar { position: fixed; z-index: 10; height: 100%; left: -270px; transition: left .2s; }
-  #sidebar.open { left: 0; }
+  #sidebar.open { left: 0; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .55); } /* oscurece el chat detrás */
   #toggle-side { display: block; }
   .brand span { display: none; }
   header { padding: 10px 16px; gap: 10px; }
@@ -311,11 +311,39 @@ body.focus #mic { opacity: .35; pointer-events: none; }
 /* Acceso remoto (celular) */
 .remote-only { display: none; }
 body.remote .remote-only { display: block; }
-body.remote #focus-btn, body.remote #wake-badge, body.remote #yield-badge { display: none !important; }
+body.remote #wake-badge, body.remote #yield-badge { display: none !important; }
 @media (max-width: 760px) {
   body { height: 100dvh; }
   #composer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   #composer textarea, #composer input { font-size: 16px; } /* evita el zoom automático de Android */
   #mic, #send { min-width: 44px; min-height: 44px; }
   .modal-box { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+
+  /* Nada puede ser más ancho que la pantalla (si no, el navegador encoge toda la página). */
+  html, body { width: 100%; overflow-x: hidden; }
+  main { width: 100%; }
+  /* Si no cabe en una línea, los controles bajan a una segunda fila en vez de salirse. */
+  header { padding: 8px 12px; gap: 8px 10px; flex-wrap: wrap; }
+  .brand { min-width: 0; }
+  .brand h1 { font-size: 15px; letter-spacing: .18em; white-space: nowrap; }
+  .controls { gap: 8px; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  #mode { max-width: 46vw; padding: 6px; font-size: 14px; }
+  .toggle .lbl { display: none; }           /* solo íconos 🌐 🔊 */
+  .toggle input { width: 18px; height: 18px; margin: 0; }
+
+  /* Chat a lo ancho, sin desperdiciar márgenes */
+  #chat { padding: 12px 0; }
+  .msg { gap: 8px; margin-bottom: 14px; }
+  .msg .who { width: 26px; height: 26px; font-size: 12px; }
+  .msg .body pre, .msg .body table { max-width: 100%; overflow-x: auto; display: block; }
+  .msg .body img { max-width: 100%; height: auto; }
+  #welcome { margin-top: 6vh; }
+
+  /* Barra de escritura pegada abajo y compacta */
+  #composer { gap: 8px; padding-top: 8px; padding-left: 10px; padding-right: 10px; }
+  #input { padding: 10px 12px; min-width: 0; }
+  #send { padding: 10px 12px; }
+}
+@media (max-width: 380px) {
+  .brand h1 { display: none; }              /* en pantallas muy angostas basta el orbe */
 }

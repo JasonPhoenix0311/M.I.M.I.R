@@ -48,6 +48,11 @@ function enableRemoteMode() {
     return r;
   };
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if (window.matchMedia("(max-width: 760px)").matches) $("#input").placeholder = "Escríbele a Mimir…";
+  // En el celular, el botón de concentración es una llamada de voz con Mimir.
+  const fb = $("#focus-btn");
+  fb.textContent = "📞";
+  fb.title = "Llamada con Mimir: conversación de voz continua";
 }
 
 // Dictado del celular: usa el reconocimiento de voz de Android (Chrome), no el micrófono del PC.
@@ -143,7 +148,7 @@ async function send(text, opts = {}) {
     sendBtn.disabled = false;
     loadConversations();
     refreshReminderCount(); // por si Mimir creó o canceló un recordatorio
-    input.focus();
+    if (!call.on) input.focus(); // en llamada no abrimos el teclado del celular
   };
   try {
     const res = await fetch("/api/chat", {
@@ -151,7 +156,7 @@ async function send(text, opts = {}) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message: text, conversation_id: conversationId, mode: modeSel.value,
-        web_search: webBox.checked, conversation: !!opts.conversation,
+        web_search: webBox.checked, conversation: !!(opts.conversation || opts.call),
       }),
     });
     if (!res.ok) throw new Error(`Error del servidor (${res.status})`);
@@ -174,7 +179,11 @@ async function send(text, opts = {}) {
         else if (ev.type === "reply_end") {
           unlock();
           lastReply = reply;
-          if (opts.conversation) {
+          if (opts.call) {
+            // Llamada desde el celular: Mimir contesta hablando y vuelve a escuchar.
+            resumeHandled = true;
+            callReply(reply);
+          } else if (opts.conversation) {
             // Modo concentración: responde hablando y después vuelve a escuchar.
             resumeHandled = true;
             if (voiceOn()) {
@@ -204,6 +213,7 @@ async function send(text, opts = {}) {
     unlock();
     // Si hubo un error en modo concentración, no dejamos la conversación en pausa.
     if (opts.conversation && !resumeHandled) resumeConversation();
+    if (opts.call && !resumeHandled) callListen();
   }
 }
 
@@ -474,15 +484,196 @@ function resumeConversation() {
   fetch("/api/voice/conversation/resume", { method: "POST" });
 }
 
-$("#focus-btn").onclick = () => setConversation(!document.body.classList.contains("focus"));
-$("#focus-end").onclick = () => setConversation(false);
+$("#focus-btn").onclick = () => {
+  if (isRemote) return call.on ? endCall() : startCall();
+  setConversation(!document.body.classList.contains("focus"));
+};
+$("#focus-end").onclick = () => (isRemote ? endCall() : setConversation(false));
 $("#focus-mute").onclick = () => {
+  if (isRemote) return muteCall(!call.muted);
   focusMuted = !focusMuted;
   $("#focus-mute").textContent = focusMuted ? "🎙️ Activar micro" : "🔇 Silenciar";
   fetch("/api/voice/conversation/mute", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ muted: focusMuted }),
   });
 };
+
+// ---------------------------------------------------------------- llamada desde el celular
+// Modo concentración en el teléfono: conversación de voz continua, como una llamada.
+// El audio se graba en el celular y lo transcribe el Whisper de Mimir (/api/transcribe),
+// así funciona en cualquier navegador. Nunca usa el micrófono del PC.
+
+const call = {
+  on: false, muted: false, state: "", stream: null, ctx: null, analyser: null, buf: null,
+  rec: null, parts: [], timer: 0, wakeLock: null,
+  noise: 0.01, loudSince: 0, lastLoud: 0, speechStart: 0, listenSince: 0,
+};
+const CALL = { silenceMs: 1100, minSpeechMs: 350, maxClipMs: 30000, idleRestartMs: 25000, bargeMs: 280 };
+
+function callLevel() {
+  call.analyser.getFloatTimeDomainData(call.buf);
+  let s = 0;
+  for (const v of call.buf) s += v * v;
+  return Math.sqrt(s / call.buf.length);
+}
+
+function callSetState(state) {
+  call.state = state;
+  setFocusState(call.muted ? "muted" : state);
+}
+
+function callMime() {
+  for (const t of ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"]) {
+    if (window.MediaRecorder?.isTypeSupported?.(t)) return t;
+  }
+  return "";
+}
+
+// Empieza a grabar un turno (el grabador ya corre mientras esperamos, para no cortar la primera sílaba).
+function callStartRecorder() {
+  if (call.rec && call.rec.state !== "inactive") call.rec.stop();
+  const mime = callMime();
+  const rec = new MediaRecorder(call.stream, mime ? { mimeType: mime } : undefined);
+  call.parts = [];
+  rec.ondataavailable = (e) => { if (e.data.size) call.parts.push(e.data); };
+  call.rec = rec;
+  rec.start(250);
+}
+
+function callListen() {
+  if (!call.on) return;
+  call.speechStart = 0; call.loudSince = 0; call.lastLoud = 0;
+  call.listenSince = performance.now();
+  callStartRecorder();
+  callSetState("listening");
+}
+
+async function callFinishTurn() {
+  const rec = call.rec;
+  if (!rec) return;
+  callSetState("transcribing");
+  const blob = await new Promise((resolve) => {
+    rec.onstop = () => resolve(new Blob(call.parts, { type: rec.mimeType || "audio/webm" }));
+    rec.stop();
+  });
+  call.rec = null;
+  if (!call.on) return;
+  let text = "";
+  try {
+    const r = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+    if (r.ok) text = ((await r.json()).text || "").trim();
+  } catch {}
+  if (!call.on) return;
+  if (!text) return callListen(); // ruido o nada claro: seguimos escuchando
+  callSetState("thinking");
+  send(text, { call: true });
+}
+
+async function callReply(reply) {
+  if (!call.on) return;
+  callSetState("speaking");
+  call.loudSince = 0;
+  await speak(reply); // si lo interrumpes hablando, speak() termina antes
+  if (call.on && call.state === "speaking") callListen();
+}
+
+function callTick() {
+  if (!call.on || call.muted) return;
+  const lvl = callLevel(), now = performance.now();
+  const start = Math.max(0.02, call.noise * 3), barge = Math.max(0.06, call.noise * 6);
+
+  if (call.state === "listening") {
+    if (lvl < start) call.noise = call.noise * 0.97 + lvl * 0.03; // se adapta al ruido del lugar
+    if (lvl >= start) {
+      call.lastLoud = now;
+      if (!call.speechStart) call.speechStart = now;
+    }
+    const spoke = call.speechStart && now - call.speechStart >= CALL.minSpeechMs;
+    if (spoke && (now - call.lastLoud > CALL.silenceMs || now - call.speechStart > CALL.maxClipMs)) {
+      callFinishTurn();
+    } else if (call.speechStart && !spoke && now - call.lastLoud > CALL.silenceMs) {
+      call.speechStart = 0; // un golpe suelto, no era voz
+    } else if (!call.speechStart && now - call.listenSince > CALL.idleRestartMs) {
+      callListen(); // silencio largo: descarta lo grabado para no acumular audio
+    }
+  } else if (call.state === "speaking") {
+    // Interrumpir a Mimir: si hablas fuerte un momento mientras responde, se calla y te escucha.
+    if (lvl >= barge) {
+      call.loudSince ||= now;
+      if (now - call.loudSince >= CALL.bargeMs) {
+        stopSpeaking();
+        callListen();
+        call.speechStart = now; call.lastLoud = now;
+      }
+    } else call.loudSince = 0;
+  }
+}
+
+async function startCall() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    $("#status").textContent = "Este navegador no permite llamadas de voz.";
+    return;
+  }
+  try {
+    call.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch {
+    addMessage("assistant", "🎙️ Necesito permiso para usar el micrófono del celular. Actívalo en el candado de la barra de direcciones y vuelve a tocar 📞.");
+    return;
+  }
+  call.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = call.ctx.createMediaStreamSource(call.stream);
+  call.analyser = call.ctx.createAnalyser();
+  call.analyser.fftSize = 1024;
+  call.buf = new Float32Array(call.analyser.fftSize);
+  src.connect(call.analyser);
+  call.on = true; call.muted = false; call.noise = 0.01;
+  document.body.classList.add("focus");
+  $("#focus-bar").hidden = false;
+  $("#focus-mute").textContent = "🔇 Silenciar";
+  try { call.wakeLock = await navigator.wakeLock?.request("screen"); } catch {} // pantalla encendida
+  chime(true);
+  call.timer = setInterval(callTick, 50);
+  callListen();
+}
+
+function endCall() {
+  if (!call.on) return;
+  call.on = false;
+  clearInterval(call.timer);
+  if (call.rec && call.rec.state !== "inactive") { call.rec.onstop = null; call.rec.stop(); }
+  call.rec = null;
+  call.stream?.getTracks().forEach((t) => t.stop());
+  call.ctx?.close().catch(() => {});
+  call.wakeLock?.release().catch(() => {});
+  call.stream = call.ctx = call.wakeLock = null;
+  stopSpeaking();
+  document.body.classList.remove("focus");
+  $("#focus-bar").hidden = true;
+  setThinking(false);
+}
+
+function muteCall(muted) {
+  if (!call.on) return;
+  call.muted = muted;
+  call.stream.getAudioTracks().forEach((t) => (t.enabled = !muted));
+  $("#focus-mute").textContent = muted ? "🎙️ Activar micro" : "🔇 Silenciar";
+  if (muted) {
+    if (call.rec && call.rec.state !== "inactive") { call.rec.onstop = null; call.rec.stop(); }
+    call.rec = null;
+    setFocusState("muted");
+  } else if (call.state === "listening" || call.state === "transcribing") callListen();
+  else callSetState(call.state);
+}
+
+// Si el celular bloquea la pantalla, el sistema suelta el wake lock: lo pedimos de nuevo al volver.
+document.addEventListener("visibilitychange", async () => {
+  if (call.on && document.visibilityState === "visible") {
+    try { call.wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+    call.ctx?.resume?.();
+  }
+});
 
 // ---------------------------------------------------------------- avisos (notificaciones)
 
@@ -1147,7 +1338,12 @@ input.addEventListener("input", () => {
 modeSel.onchange = () => localStorage.setItem("mimir-mode", modeSel.value);
 webBox.onchange = () => localStorage.setItem("mimir-web", webBox.checked ? "1" : "0");
 $("#new-chat").onclick = newChat;
-$("#toggle-side").onclick = () => $("#sidebar").classList.toggle("open");
+$("#toggle-side").onclick = (e) => { e.stopPropagation(); $("#sidebar").classList.toggle("open"); };
+// En pantallas angostas el menú flota sobre el chat: tocar fuera lo cierra.
+document.addEventListener("click", (e) => {
+  const side = $("#sidebar");
+  if (side.classList.contains("open") && !side.contains(e.target)) side.classList.remove("open");
+});
 $("#remote-logout").onclick = async () => {
   if (!confirm("¿Cerrar la sesión de Mimir en este dispositivo?")) return;
   await fetch("/api/remote/logout", { method: "POST" });

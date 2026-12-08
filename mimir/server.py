@@ -99,6 +99,16 @@ async def remote_guard(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def no_stale_ui(request: Request, call_next):
+    """La interfaz siempre se revalida (ETag): así el celular ve los cambios sin borrar caché."""
+    response = await call_next(request)
+    path = request.url.path
+    if (path in ("/", "/login") or path.startswith("/static/")) and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/login")
 def login_page():
     return FileResponse(config.WEB_DIR / "login.html")
@@ -270,6 +280,57 @@ def voice_conversation_mute(body: dict):
 
     voice.conversation.set_muted(bool(body.get("muted")))
     return {"muted": voice.conversation.muted}
+
+
+MAX_CLIP_BYTES = 8 * 1024 * 1024  # ~ varios minutos de audio comprimido
+
+
+def _decode_clip(data: bytes, rate: int):
+    """Cualquier formato (webm/ogg/mp4/wav) -> float32 mono a `rate` Hz, con PyAV."""
+    import io
+
+    import av
+    import numpy as np
+
+    out = []
+    with av.open(io.BytesIO(data)) as container:
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
+        for frame in container.decode(audio=0):
+            for f in resampler.resample(frame):
+                out.append(f.to_ndarray().reshape(-1))
+        for f in resampler.resample(None):  # vacía lo que quedó en el resampler
+            out.append(f.to_ndarray().reshape(-1))
+    if not out:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(out).astype(np.float32) / 32768.0
+
+
+@app.post("/api/transcribe")
+async def transcribe_clip(request: Request):
+    """Llamada desde el celular: recibe un trozo de audio (webm/ogg/mp4) y lo pasa por el Whisper
+    de Mimir. No toca el micrófono del PC; funciona en cualquier navegador (también Brave)."""
+    from starlette.concurrency import run_in_threadpool
+
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Audio vacío")
+    if len(data) > MAX_CLIP_BYTES:
+        raise HTTPException(413, "Audio demasiado largo")
+
+    def work() -> str:
+        from . import voice
+
+        audio = _decode_clip(data, voice.RATE)
+        if len(audio) < voice.RATE * 0.3:
+            return ""
+        text = voice.listener.transcribe(audio)
+        return "" if not text or voice._is_hallucination(text, audio) else text
+
+    try:
+        return {"text": await run_in_threadpool(work)}
+    except Exception as e:
+        log.warning("Transcripción remota falló: %s", e)
+        raise HTTPException(422, "No pude entender ese audio")
 
 
 # ---------------------------------------------------------------- habilidades

@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#050b14">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=4">
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 </head>
@@ -39,10 +39,10 @@
       <div class="controls">
         <select id="mode" title="Modo de trabajo"></select>
         <label class="toggle" title="Permite a Mimir buscar en internet">
-          <input type="checkbox" id="web"> <span>🌐 Web</span>
+          <input type="checkbox" id="web"> <span>🌐<em class="lbl"> Web</em></span>
         </label>
         <label class="toggle" title="Mimir responde en voz alta cuando le hablas">
-          <input type="checkbox" id="voice-out"> <span>🔊 Voz</span>
+          <input type="checkbox" id="voice-out"> <span>🔊<em class="lbl"> Voz</em></span>
         </label>
       </div>
     </header>
@@ -264,6 +264,6 @@
 
   <div id="toasts"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>
