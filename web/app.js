@@ -97,6 +97,8 @@ async function loadInfo() {
   $("#model-info").textContent = `Cerebro: ${info.model}`;
   voiceOwner = info.voice_owner || "main";
   if (info.user) $("#greeting").textContent = `A su servicio, ${info.user}.`;
+  loadInfo.user = info.user || "";
+  loadInfo.welcome = info.welcome || "hecha";
   // Arranque en perfil Concentración: modo investigación con la web activada.
   if (info.start_ui) {
     modeSel.value = info.start_ui.mode; modeSel.onchange?.();
@@ -113,10 +115,46 @@ function loadConversations() {}
 async function loadMainChat() {
   const data = await (await fetch("/api/chat/main?limit=120")).json();
   conversationId = data.conversation_id;
-  if (!data.messages.length) return; // se queda la bienvenida
+  if (!data.messages.length) {
+    // Instalación nueva: Mimir se presenta y propone conocerse antes de empezar.
+    if (["pendiente", "activa"].includes(loadInfo.welcome)) showFirstRun();
+    return; // se queda la pantalla de bienvenida
+  }
   chat.innerHTML = "";
   data.messages.forEach((m) => addMessage(m.role, m.content));
   chat.scrollTop = chat.scrollHeight;
+}
+
+// ---- bienvenida de primera vez
+function showFirstRun() {
+  const w = $("#welcome");
+  if (!w || w.classList.contains("first-run")) return;
+  w.classList.add("first-run");
+  $("#greeting").textContent = loadInfo.user ? `Hola, ${loadInfo.user}. Soy Mimir.` : "Hola. Soy Mimir.";
+  w.querySelector("p").innerHTML =
+    "Tu mentor personal: recuerdo lo que me cuentas, aprendo de cómo trabajas y te ayudo a que tu " +
+    "tiempo vaya a lo que de verdad importa.<br><br>Antes de empezar, me gustaría conocerte: " +
+    "<b>cinco preguntas, unos cinco minutos</b>. Todo lo que me cuentes se queda en esta computadora.";
+  const actions = document.createElement("div");
+  actions.className = "fr-actions";
+  actions.innerHTML = `<button class="btn-primary" id="fr-start">${loadInfo.welcome === "activa" ? "Continuemos" : "Empecemos"}</button>
+    <button class="btn-ghost" id="fr-skip">Ahora no</button>`;
+  w.appendChild(actions);
+  $("#fr-start").onclick = startWelcome;
+  $("#fr-skip").onclick = skipWelcome;
+}
+
+async function startWelcome() {
+  if (busy) return;
+  const r = await (await fetch("/api/welcome/start", { method: "POST" })).json();
+  loadInfo.welcome = "activa";
+  send(r.message, { hidden: true, voice: true }); // si la voz está activada, se presenta hablando
+}
+
+async function skipWelcome() {
+  await fetch("/api/welcome/skip", { method: "POST" });
+  loadInfo.welcome = "omitida";
+  newChat();
 }
 
 // "Limpiar pantalla": despeja la vista; el historial sigue guardado y Mimir lo recuerda.
@@ -131,7 +169,7 @@ async function send(text, opts = {}) {
   stopSpeaking();
   busy = true;
   sendBtn.disabled = true;
-  addMessage("user", text);
+  if (!opts.hidden) addMessage("user", text); // oculto: Mimir lo ve, la pantalla no (p. ej. arrancar la bienvenida)
   const body = addMessage("assistant", "");
   body.classList.add("cursor");
   setThinking(true, webBox.checked ? "Investigando…" : "Procesando…");
@@ -157,7 +195,7 @@ async function send(text, opts = {}) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message: text, conversation_id: conversationId, mode: modeSel.value,
-        web_search: webBox.checked, conversation: !!(opts.conversation || opts.call),
+        web_search: webBox.checked, conversation: !!(opts.conversation || opts.call), hidden: !!opts.hidden,
       }),
     });
     if (!res.ok) throw new Error(`Error del servidor (${res.status})`);

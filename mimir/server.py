@@ -81,6 +81,7 @@ class ChatRequest(BaseModel):
     mode: str = "general"
     web_search: bool = False
     conversation: bool = False  # modo concentración: respuestas cortas para voz
+    hidden: bool = False  # mensaje que Mimir ve pero la interfaz no muestra (p. ej. arrancar la bienvenida)
 
 
 @app.get("/")
@@ -185,7 +186,34 @@ def info(request: Request):
         "profile": _profile().current,
         "start_ui": _profile().take_start_ui(),  # solo la primera vez tras el arranque
         "main_conversation": memory.main_conversation_id(),
+        "welcome": _welcome_status(),
     }
+
+
+def _welcome_status() -> str:
+    from . import welcome
+
+    try:
+        return welcome.status()
+    except Exception as e:
+        log.warning("Bienvenida: no pude leer el estado: %s", e)
+        return "hecha"
+
+
+@app.post("/api/welcome/start")
+def welcome_start():
+    from . import welcome
+
+    welcome.start()
+    return {"ok": True, "message": welcome.START_MESSAGE}
+
+
+@app.post("/api/welcome/skip")
+def welcome_skip():
+    from . import welcome
+
+    welcome.skip()
+    return {"ok": True}
 
 
 def _profile():
@@ -904,7 +932,7 @@ async def chat(req: ChatRequest):
 
     # Etapa de entrenamiento: todo va al chat único (texto, voz, orbe, concentración).
     conv_id = memory.main_conversation_id()
-    memory.add_message(conv_id, "user", text)
+    memory.add_message(conv_id, "user", text, hidden=req.hidden)
 
     history = memory.get_messages(conv_id, limit=config.HISTORY_LIMIT)
     system = personality.build_system_prompt(req.mode, req.conversation)

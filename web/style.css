@@ -452,3 +452,12 @@ body.remote #wake-badge, body.remote #yield-badge { display: none !important; }
 .cs-actions button.off { background: rgba(255, 107, 107, .18); border-color: var(--danger); }
 .cs-actions button.end { background: var(--danger); border-color: var(--danger); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .cs-ring, .cs-core { animation: none !important; } }
+
+/* ---------------------------------------------------------------- bienvenida de primera vez */
+#welcome.first-run { margin-top: 9vh; }
+#welcome.first-run h2 { font-size: 26px; }
+#welcome.first-run p { max-width: 520px; margin: 0 auto; line-height: 1.6; }
+#welcome.first-run p b { color: var(--text); font-weight: 600; }
+.fr-actions { display: flex; gap: 12px; justify-content: center; margin-top: 26px; flex-wrap: wrap; }
+.fr-actions .btn-primary { padding: 10px 26px; font-size: 15px; }
+.fr-actions .btn-ghost { padding: 10px 18px; }

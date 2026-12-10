@@ -90,6 +90,8 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
 # Máximo de rondas de herramientas (buscar/leer) por respuesta.
 MAX_TOOL_STEPS = 6
 USER_NAME = os.getenv("MIMIR_USER_NAME", "").strip()
+if USER_NAME == "TuNombre":  # valor de ejemplo de .env.example: aún no lo sabemos
+    USER_NAME = ""
 PORT = int(os.getenv("MIMIR_PORT", "8000"))
 
 # Cuántos mensajes previos de la conversación se envían al modelo como contexto.

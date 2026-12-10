@@ -240,6 +240,8 @@ def _upsert_auto(title: str, tipo: str, auto: str) -> bool:
         meta, body = _split_front(note["content"])
         if tipo == "mimir" and meta.get("tipo") != "mimir":
             meta["tipo"] = "mimir"  # el núcleo siempre es el núcleo
+        if tipo == "proyecto" and meta.get("tipo") in (None, "", "nota"):
+            meta["tipo"] = "proyecto"  # una nota genérica con nombre de proyecto pasa a ser el proyecto
         if tipo == "mimir":
             body = _strip_hub_heading(body)
         new = _join_front(meta, _replace_auto(body, auto))

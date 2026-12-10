@@ -70,6 +70,10 @@ el menú Inicio. **Cada instalación empieza desde cero**: usuario, memoria, not
 Los datos personales (`data/`) y las claves (`.env`) nunca están en el repositorio; si el
 instalador encuentra datos previos en la carpeta, los guarda aparte como respaldo (nunca los borra).
 
+La primera vez que lo abres, Mimir se presenta y te propone **conocerte en cinco preguntas** (a qué te
+dedicas, tus proyectos, tu prioridad del mes, cómo trabajas mejor y en qué quieres ayuda). Con eso arranca
+tu perfil (`data/perfil.md`, editable), tus prioridades, tus tareas y tus primeras notas en Átomo.
+
 Opcional: voz 100 % local con `pip install -r requirements-piper.txt` (ver
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 

@@ -238,6 +238,7 @@ FUNCTIONS = {"buscar_web": buscar_web, "leer_pagina": leer_pagina, "buscar_memor
 
 # Texto que ve el usuario mientras Mimir usa cada herramienta.
 LABELS = {
+    "terminar_bienvenida": "Guardando tu perfil",
     "buscar_web": "Buscando", "leer_pagina": "Leyendo", "buscar_memoria": "Recordando",
     "crear_recordatorio": "Creando recordatorio", "listar_recordatorios": "Revisando recordatorios",
     "cancelar_recordatorio": "Cancelando recordatorio",
@@ -263,9 +264,10 @@ LABELS = {
 
 def _skill_modules():
     from . import (atomo, commitments, documents, drift, gcal, mail, reentry, reminders, spotify, tasks,
-                   training)
+                   training, welcome)
 
-    return [reminders, commitments, tasks, gcal, atomo, drift, reentry, mail, spotify, documents, training]
+    return [reminders, commitments, tasks, gcal, atomo, drift, reentry, mail, spotify, documents, training,
+            welcome]
 
 
 def active_declarations(web_search: bool, mode: str = "general") -> list[dict]:

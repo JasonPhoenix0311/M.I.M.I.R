@@ -205,9 +205,9 @@ def build_system_prompt(mode: str, conversation: bool = False) -> str:
         block = ""
     if block:
         parts.append(block)
-    from . import atomo, drift, gcal, tasks
+    from . import atomo, drift, gcal, tasks, welcome
 
-    for mod in (tasks, gcal, atomo, drift):
+    for mod in (welcome, tasks, gcal, atomo, drift):
         try:
             block = mod.prompt_block(user)
         except Exception:  # sin red, tabla nueva o base ocupada: no rompe el chat
