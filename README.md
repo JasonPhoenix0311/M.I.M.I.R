@@ -154,6 +154,20 @@ Panel **⚡ Habilidades** (barra lateral): estado, configuración y lo que Mimir
 - **🎵 Spotify** (Premium, `SPOTIFY_CLIENT_ID` en `.env` + «Conectar Spotify»): tus artistas y
   canciones top, lo reciente, tus playlists, qué suena (Mimir puede comentarlo), recomendaciones
   con criterio, crear playlists, reproducir, pausar, siguiente, volumen y cola.
+- **✅ Tareas por proyecto**: la lista de pendientes de cada proyecto, con prioridad y fecha
+  opcional. Las añades en ⚡ Habilidades o se las pides a Mimir («anota en Phoenix Office: revisar
+  el contrato, prioridad alta»); él las tiene en cuenta al aconsejarte y al planear tu día.
+- **📅 Google Calendar** (cliente OAuth propio en `.env` + «Conectar Google Calendar»): Mimir ve tu
+  agenda, te avisa unos minutos antes de cada evento (con el enlace de Meet), planea tu día con tus
+  huecos libres, tareas y compromisos («planea mi día»), y propone eventos o cambios de horario.
+  **Nunca crea ni mueve nada sin que pulses «Confirmar»** (en el PC o en el celular) y no borra eventos.
+  Configuración paso a paso en ⚡ Habilidades → 📅 Google Calendar.
+- **⚛️ Átomo** (solo escritorio): red de notas estilo Obsidian con **Mimir como núcleo**. Vista de
+  grafo interactiva (arrastrar, zoom, clic para abrir) y editor Markdown con enlaces `[[Título]]`.
+  Mimir crea y mantiene al día una nota por proyecto (prioridad, tiempo, tareas y compromisos, en
+  una sección automática que no pisa lo que escribes) y guarda por iniciativa propia decisiones,
+  ideas y aprendizajes importantes, enlazados al proyecto. Las notas son archivos `.md` en
+  `data/atomo/`: puedes abrir esa carpeta como bóveda de Obsidian. Borrar las manda a `.papelera/`.
 
 ## 📒 Bitácora de trabajo y 🌙 Luz Nocturna
 - Con Mimir en segundo plano, al abrir **VS Code** empieza una sesión en silencio: registra el
@@ -247,6 +261,9 @@ mimir/documents.py    lectura de tus carpetas autorizadas + índice local
 mimir/reminders.py    recordatorios y su vigilante
 mimir/mail.py         Gmail por IMAP (solo lectura)
 mimir/spotify.py      Spotify Web API (OAuth PKCE)
+mimir/tasks.py        tareas por proyecto
+mimir/atomo.py        Átomo: red de notas Markdown con [[enlaces]] y núcleo MIMIR
+mimir/gcal.py         Google Calendar (OAuth; propuestas que tú confirmas, avisos antes de cada evento)
 data/voices/          voces de Piper descargadas (+ muestras/)
 mimir/events.py       eventos en vivo hacia la interfaz (SSE)
 desktop.py            app de Windows: núcleo + bandeja + atajos + ventana
@@ -258,6 +275,6 @@ web/                  interfaz
 - [x] Fase 1: núcleo, personalidad, modos, chat web, búsqueda web, historial
 - [x] Fase 2: memoria que aprende (hechos automáticos, panel 🧠 Memoria, búsqueda en conversaciones pasadas)
 - [~] Fase 3: herramientas de investigación — búsqueda web y lectura de páginas listas; faltan PDFs e informes
-- [~] Fase 4: organizador — recordatorios, avisos de Gmail y Spotify listos; faltan tareas/proyectos y calendario
+- [x] Fase 4: organizador — recordatorios, compromisos, tareas por proyecto, Google Calendar, Gmail y Spotify
 - [x] Fase 5: voz — comandos, Whisper local, palabra de activación "Mimir", voz propia (Piper + firma), manos libres. Futuro: clonar una voz de referencia
 - [ ] Fase 6: interfaz JARVIS completa (voz en tiempo real, panel de proyectos)

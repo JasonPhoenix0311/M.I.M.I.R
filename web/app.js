@@ -437,6 +437,12 @@ function connectEvents() {
     else if (ev.type === "skills_changed") { if (!$("#skills-modal").hidden) renderSkills(); }
     else if (ev.type === "training_changed") { $("#training-modal").hidden ? refreshTrainingPct() : renderTraining(); }
     else if (ev.type === "barge_in") stopSpeaking();
+    else if (ev.type === "atomo_changed") {
+      $("#status").textContent = `⚛️ Mimir guardó en Átomo: ${ev.title}`;
+      if (!$("#atomo-modal").hidden) loadAtomoGraph(false).then(() => {
+        if (!atomo.editing && akey(atomo.current) === akey(ev.title)) openAtomoNote(ev.title);
+      });
+    }
   };
   es.onerror = () => { es.close(); setTimeout(connectEvents, 3000); };
 }
@@ -677,7 +683,7 @@ document.addEventListener("visibilitychange", async () => {
 
 // ---------------------------------------------------------------- avisos (notificaciones)
 
-const TOAST_ICONS = { reminder: "⏰", mail: "📧", music: "🎵", news: "📰" };
+const TOAST_ICONS = { reminder: "⏰", mail: "📧", music: "🎵", news: "📰", calendar: "📅", calendar_draft: "📅" };
 
 function toastButton(label, onClick) {
   const b = document.createElement("button");
@@ -714,6 +720,13 @@ function showNotification(ev) {
                    toastButton("Mañana", act({ estado: "movido", dias: 1 })),
                    toastButton("Descartar", act({ estado: "descartado" })));
   }
+  if (ev.kind === "calendar_draft" && ev.data?.draft_id) {
+    const act = (action) => async () => { if (await calendarDraft(ev.data.draft_id, action)) close(); };
+    actions.append(toastButton("Confirmar ✓", act("confirm")), toastButton("Descartar", act("discard")));
+  }
+  if (ev.kind === "calendar" && ev.url) {
+    actions.append(toastButton(ev.url.includes("meet.google") ? "Unirse 🎥" : "Abrir", () => window.open(ev.url, "_blank")));
+  }
   if (ev.kind === "reentry") {
     actions.append(toastButton("Ver resumen", () => { close(); chat.scrollTop = chat.scrollHeight; }));
   }
@@ -738,7 +751,7 @@ function showNotification(ev) {
   }
   $("#toasts").prepend(el);
   // Los recordatorios se quedan hasta que los atiendas; el resto se va solo.
-  if (ev.kind !== "reminder" && ev.kind !== "commitment") setTimeout(close, 15000);
+  if (!["reminder", "commitment", "calendar_draft"].includes(ev.kind)) setTimeout(close, 15000);
   // En modo concentración no habla el aviso: el micrófono abierto lo volvería a oír.
   if (ev.speak && voiceOn() && voiceOwner !== "orb" && !document.body.classList.contains("focus") && !busy) speak(ev.speak);
   if (ev.kind === "reminder") refreshReminderCount();
@@ -800,6 +813,177 @@ async function renderCommitments() {
     }
     box.appendChild(row);
   }
+}
+
+// ---------------------------------------------------------------- tareas por proyecto
+
+async function taskAction(id, body) {
+  const r = await fetch(`/api/tasks/${id}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!r.ok) $("#status").textContent = "No se pudo actualizar la tarea";
+  renderTasks();
+}
+
+async function renderTasks() {
+  let d;
+  try { d = await (await fetch("/api/tasks")).json(); } catch { return; }
+  $("#task-projects").innerHTML = "";
+  for (const p of d.projects) $("#task-projects").append(new Option(p));
+  const box = $("#task-list");
+  box.innerHTML = d.pending.length || d.done.length ? "" : `<div class="empty">Sin tareas. Añade la primera arriba o pídesela a Mimir.</div>`;
+  const groups = {};
+  for (const t of d.pending) (groups[t.proyecto || "Sin proyecto"] ||= []).push(t);
+  for (const [proj, items] of Object.entries(groups)) {
+    const h = document.createElement("div");
+    h.className = "task-group";
+    h.textContent = `${proj} · ${items.length}`;
+    box.appendChild(h);
+    for (const t of items) {
+      const row = document.createElement("div");
+      row.className = "rem task" + (t.vencida ? " overdue" : "") + (t.estado === "en_curso" ? " doing" : "");
+      row.innerHTML = `<span></span><span class="txt"></span><span class="when"></span><span class="acts"></span>`;
+      row.children[0].textContent = t.estado === "en_curso" ? "▶" : { alta: "🔴", media: "🟡", baja: "⚪" }[t.prioridad];
+      row.children[0].title = `Prioridad ${t.prioridad}`;
+      row.querySelector(".txt").textContent = t.titulo;
+      if (t.notas) row.querySelector(".txt").title = t.notas;
+      row.querySelector(".when").textContent = t.para ? (t.vencida ? `vencida (${t.para})` : t.para) : "";
+      const acts = row.querySelector(".acts");
+      const btn = (label, title, body) => {
+        const b = document.createElement("button");
+        b.className = "icon-btn"; b.textContent = label; b.title = title;
+        b.onclick = () => taskAction(t.id, body);
+        acts.appendChild(b);
+      };
+      btn("✓", "Hecha", { estado: "hecha" });
+      if (t.estado !== "en_curso") btn("▶", "Empezar", { estado: "en_curso" });
+      else btn("⏸", "Volver a pendiente", { estado: "pendiente" });
+      btn("✕", "Descartar", { estado: "descartada" });
+      box.appendChild(row);
+    }
+  }
+  if (d.done.length) {
+    const h = document.createElement("div");
+    h.className = "task-group";
+    h.textContent = "Terminadas recientemente";
+    box.appendChild(h);
+    for (const t of d.done) {
+      const row = document.createElement("div");
+      row.className = "rem task closed";
+      row.innerHTML = `<span></span><span class="txt"></span><span class="when"></span><span class="acts"><button class="icon-btn" title="Volver a pendiente">↺</button></span>`;
+      row.children[0].textContent = t.estado === "hecha" ? "✅" : "✕";
+      row.querySelector(".txt").textContent = t.titulo + (t.proyecto ? ` · ${t.proyecto}` : "");
+      row.querySelector("button").onclick = () => taskAction(t.id, { estado: "pendiente" });
+      box.appendChild(row);
+    }
+  }
+}
+
+$("#task-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const titulo = $("#task-title").value.trim();
+  if (!titulo) return;
+  const r = await fetch("/api/tasks", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ titulo, proyecto: $("#task-project").value.trim(), prioridad: $("#task-prio").value }),
+  });
+  if (!r.ok) { $("#status").textContent = (await r.json()).detail || "No se pudo añadir la tarea"; return; }
+  $("#task-title").value = "";
+  renderTasks();
+};
+
+// ---------------------------------------------------------------- Google Calendar
+
+async function calendarDraft(id, action) {
+  const r = await fetch(`/api/calendar/drafts/${id}/${action}`, { method: "POST" });
+  let msg = "";
+  try { const j = await r.json(); msg = j.detail || ""; } catch {}
+  if (!r.ok) $("#status").textContent = msg || "No se pudo completar";
+  if (!$("#skills-modal").hidden) renderCalendar();
+  return r.ok;
+}
+
+async function renderCalendar() {
+  let c;
+  try { c = await (await fetch("/api/calendar")).json(); } catch { return; }
+  const box = $("#cal-box");
+  if (!c.configured) {
+    setHTML(box, `<div class="skill-status"><span class="pill off">Sin configurar</span></div>
+      <ol class="steps">
+        <li>Entra en <a href="https://console.cloud.google.com/projectcreate" target="_blank">console.cloud.google.com</a> y crea un proyecto llamado «Mimir».</li>
+        <li>Activa la <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank">Google Calendar API</a> (botón <b>Habilitar</b>).</li>
+        <li>En <a href="https://console.cloud.google.com/auth/overview" target="_blank">Google Auth Platform</a> configura la app: nombre «Mimir», tu correo, público <b>Externo</b>. En <b>Público</b> pulsa <b>Publicar app</b> (si no, el permiso caduca cada 7 días).</li>
+        <li>En <a href="https://console.cloud.google.com/auth/clients" target="_blank">Clientes</a> → <b>Crear cliente</b> → tipo <b>Aplicación web</b>. En «URIs de redireccionamiento autorizados» pon exactamente: <code>${c.redirect_uri}</code></li>
+        <li>Copia el ID y el secreto al archivo <code>.env</code>:<br><code>GOOGLE_CLIENT_ID=…</code><br><code>GOOGLE_CLIENT_SECRET=…</code></li>
+        <li>Reinicia Mimir y vuelve aquí para pulsar «Conectar Google Calendar».</li>
+      </ol>
+      <p class="hint">Mimir solo pide permiso sobre los eventos de tu calendario. Nunca crea ni mueve nada sin que pulses «Confirmar», y no borra eventos.</p>`);
+    return;
+  }
+  if (!c.connected) {
+    setHTML(box, `<div class="skill-status"><span class="pill off">No conectado</span></div>
+      <p class="hint">Se abrirá Google para que autorices a Mimir. Como la app es tuya y no está verificada, Google mostrará un aviso: pulsa <b>Configuración avanzada → Ir a Mimir</b>.</p>
+      ${isRemote ? `<p class="hint">Esto solo se puede hacer desde el PC.</p>`
+                 : `<div class="skill-actions"><a class="btn-primary" href="/api/calendar/login" target="_blank">Conectar Google Calendar</a></div>`}`);
+    return;
+  }
+  setHTML(box, `<div class="skill-status"><span class="pill ok">Conectado</span></div>
+    <div class="hint err-line" style="color:var(--danger)"></div>
+    <div id="cal-drafts"></div>
+    <div id="cal-events"></div>
+    <label class="check"><input type="checkbox" id="k-cal-alerts"> <span><b>Avisarme antes de cada evento</b>
+      (<input type="number" id="k-cal-min" min="1" max="120" style="width:52px"> min antes, con el enlace de la videollamada)</span></label>
+    <p class="hint">Prueba: «¿qué tengo hoy?», «planea mi día», «agéndame 2 horas mañana en la mañana para la propuesta», «mueve la reunión de las 4 a las 6».</p>
+    ${isRemote ? "" : `<div class="skill-actions"><button class="btn-ghost" id="k-cal-out">Desconectar</button></div>`}`);
+  box.querySelector(".err-line").textContent = c.error || "";
+  const dr = $("#cal-drafts");
+  for (const d of c.drafts) {
+    const el = document.createElement("div");
+    el.className = "rem cal-draft";
+    el.style.display = "block";
+    el.innerHTML = `<b>Propuesta de Mimir</b><div class="hint lines"></div>
+      <div class="skill-actions"><button class="btn-primary">Confirmar</button><button class="btn-ghost">Descartar</button></div>`;
+    el.querySelector(".lines").textContent = d.lineas.join("\n");
+    el.querySelector(".lines").style.whiteSpace = "pre-wrap";
+    const [ok, no] = el.querySelectorAll("button");
+    ok.onclick = () => calendarDraft(d.id, "confirm");
+    no.onclick = () => calendarDraft(d.id, "discard");
+    dr.appendChild(el);
+  }
+  const ev = $("#cal-events");
+  if (!c.events.length && !c.error) ev.innerHTML = `<div class="empty">Hoy y mañana: sin eventos.</div>`;
+  let lastDay = "";
+  for (const e of c.events) {
+    if (e.dia !== lastDay) {
+      const h = document.createElement("div");
+      h.className = "task-group";
+      h.textContent = e.dia.charAt(0).toUpperCase() + e.dia.slice(1);
+      ev.appendChild(h);
+      lastDay = e.dia;
+    }
+    const row = document.createElement("div");
+    row.className = "rem";
+    row.innerHTML = `<span>📅</span><span class="txt"></span><span class="when"></span>`;
+    row.querySelector(".txt").textContent = e.titulo + (e.lugar ? ` · ${e.lugar}` : "");
+    row.querySelector(".when").textContent = e.hora;
+    if (e.videollamada) {
+      const a = document.createElement("a");
+      a.href = e.videollamada; a.target = "_blank"; a.textContent = " 🎥"; a.title = "Unirse a la videollamada";
+      row.querySelector(".txt").appendChild(a);
+    }
+    ev.appendChild(row);
+  }
+  await loadVoiceSettings();
+  $("#k-cal-alerts").checked = voiceSettings.calendar_alerts;
+  $("#k-cal-alerts").onchange = (e) => saveVoice({ calendar_alerts: e.target.checked });
+  $("#k-cal-min").value = Math.round(voiceSettings.calendar_alert_minutes);
+  $("#k-cal-min").onchange = (e) => saveVoice({ calendar_alert_minutes: Math.min(120, Math.max(1, Number(e.target.value) || 10)) });
+  const out = $("#k-cal-out");
+  if (out) out.onclick = async () => {
+    if (!confirm("¿Desconectar Google Calendar? Mimir dejará de ver tu agenda.")) return;
+    await fetch("/api/calendar/logout", { method: "POST" });
+    renderCalendar();
+  };
 }
 
 function fmtMin(m) { return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`; }
@@ -888,6 +1072,8 @@ async function renderSkills() {
   }
 
   await renderCommitments();
+  await renderTasks();
+  await renderCalendar();
   await renderDrift();
 
   // Noticias
@@ -1349,6 +1535,345 @@ $("#remote-logout").onclick = async () => {
   await fetch("/api/remote/logout", { method: "POST" });
   location.replace("/login");
 };
+
+// ---------------------------------------------------------------- Átomo (red de notas, solo escritorio)
+// Grafo de fuerzas propio en canvas (sin librerías): Mimir fijo en el centro y todo cuelga de él.
+
+const ATOMO_COLORS = {
+  mimir: "#35d0ff", proyecto: "#ffb547", nota: "#7fb3ff", idea: "#ffe066", decision: "#ff8fa3",
+  persona: "#6ee7a8", aprendizaje: "#c4a7ff", recurso: "#8fd3d8", fantasma: "#4a5d73",
+};
+const atomo = {
+  nodes: [], edges: [], byId: new Map(), hub: "MIMIR", current: null, editing: false,
+  scale: 1, ox: 0, oy: 0, alpha: 0, raf: 0, hover: null, drag: null, filter: "", ctx: null, w: 0, h: 0,
+};
+const akey = (s) => (s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const escHTML = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function atomoRadius(n) { return n.tipo === "mimir" ? 22 : Math.min(18, 6 + Math.sqrt(n.degree) * 2.6); }
+
+async function loadAtomoGraph(sync = true) {
+  let g;
+  try { g = await (await fetch(`/api/atomo/graph?sync=${sync}`)).json(); } catch { return; }
+  atomo.hub = g.hub;
+  const old = atomo.byId;
+  atomo.byId = new Map();
+  atomo.nodes = g.nodes.map((n) => {
+    const prev = old.get(akey(n.id));
+    const node = { ...n, x: prev?.x ?? (Math.random() - 0.5) * 300, y: prev?.y ?? (Math.random() - 0.5) * 300, vx: 0, vy: 0 };
+    if (n.tipo === "mimir") { node.x = 0; node.y = 0; node.fixed = true; }
+    atomo.byId.set(akey(n.id), node);
+    return node;
+  });
+  atomo.edges = g.edges.map((e) => ({ s: atomo.byId.get(akey(e.source)), t: atomo.byId.get(akey(e.target)) })).filter((e) => e.s && e.t);
+  // Los nodos nuevos nacen junto a un vecino que ya tenía posición: el grafo no "explota".
+  for (const e of atomo.edges) {
+    for (const [a, b] of [[e.s, e.t], [e.t, e.s]]) {
+      if (!old.has(akey(a.id)) && old.has(akey(b.id)) && !a.fixed) { a.x = b.x + (Math.random() - 0.5) * 60; a.y = b.y + (Math.random() - 0.5) * 60; }
+    }
+  }
+  for (const n of atomo.nodes) n.r = atomoRadius(n);
+  $("#atomo-count").textContent = `· ${g.total} notas`;
+  atomo.alpha = old.size ? 0.5 : 1;
+  atomoRun();
+}
+
+function atomoStep() {
+  const N = atomo.nodes, a = atomo.alpha;
+  for (let i = 0; i < N.length; i++) {
+    const p = N[i];
+    for (let j = i + 1; j < N.length; j++) {
+      const q = N[j];
+      let dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy;
+      if (d2 < 1) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 1; }
+      if (d2 > 250000) continue; // lejos: no se empujan (más rápido)
+      const f = (2600 / d2) * a, d = Math.sqrt(d2);
+      p.vx += (dx / d) * f; p.vy += (dy / d) * f;
+      q.vx -= (dx / d) * f; q.vy -= (dy / d) * f;
+    }
+  }
+  for (const { s, t } of atomo.edges) {
+    const dx = t.x - s.x, dy = t.y - s.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const L = s.tipo === "mimir" || t.tipo === "mimir" ? 150 : 85;
+    const f = (d - L) * 0.035 * a;
+    s.vx += (dx / d) * f; s.vy += (dy / d) * f;
+    t.vx -= (dx / d) * f; t.vy -= (dy / d) * f;
+  }
+  for (const n of N) {
+    if (n.fixed || n === atomo.drag?.node) { n.vx = n.vy = 0; continue; }
+    n.vx -= n.x * 0.004 * a; n.vy -= n.y * 0.004 * a; // gravedad hacia el núcleo
+    n.vx *= 0.62; n.vy *= 0.62;
+    n.x += n.vx; n.y += n.vy;
+  }
+  atomo.alpha *= 0.985;
+}
+
+function atomoNeighbors(n) {
+  const s = new Set([n]);
+  for (const e of atomo.edges) { if (e.s === n) s.add(e.t); if (e.t === n) s.add(e.s); }
+  return s;
+}
+
+function atomoDraw() {
+  const { ctx, w, h, scale } = atomo;
+  if (!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.translate(w / 2 + atomo.ox, h / 2 + atomo.oy);
+  ctx.scale(scale, scale);
+  const focus = atomo.hover || atomo.byId.get(akey(atomo.current));
+  const near = focus ? atomoNeighbors(focus) : null;
+  const q = akey(atomo.filter);
+  const match = (n) => !q || akey(n.id).includes(q);
+
+  for (const { s, t } of atomo.edges) {
+    const lit = near && near.has(s) && near.has(t) && (s === focus || t === focus);
+    ctx.strokeStyle = lit ? "rgba(255,181,71,.85)" : (q && !(match(s) || match(t)) ? "rgba(53,208,255,.05)" : "rgba(53,208,255,.22)");
+    ctx.lineWidth = (lit ? 1.8 : 1) / scale;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+  }
+  for (const n of atomo.nodes) {
+    const dim = (near && !near.has(n)) || !match(n);
+    const color = ATOMO_COLORS[n.tipo] || ATOMO_COLORS.nota;
+    ctx.globalAlpha = dim ? 0.25 : 1;
+    if (n.tipo === "mimir" || n === focus) { ctx.shadowColor = color; ctx.shadowBlur = n.tipo === "mimir" ? 28 : 14; }
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    if (n.tipo === "mimir") { // anillos del núcleo, como el orbe de Mimir
+      ctx.strokeStyle = "rgba(53,208,255,.6)"; ctx.lineWidth = 1.5 / scale;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 7, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (akey(n.id) === akey(atomo.current)) {
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 / scale;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, Math.PI * 2); ctx.stroke();
+    }
+    const showLabel = n.tipo === "mimir" || n.tipo === "proyecto" || n === focus || (near && near.has(n)) || scale > 1.3 || (q && match(n));
+    if (showLabel && !dim) {
+      ctx.font = `${n.tipo === "mimir" ? 600 : 400} ${(n.tipo === "mimir" ? 14 : 12) / Math.max(scale, 0.6)}px "Segoe UI", system-ui`;
+      ctx.fillStyle = n.tipo === "fantasma" ? "#7b97b3" : "#d6e7f5";
+      ctx.textAlign = "center";
+      ctx.fillText(n.id, n.x, n.y + n.r + 14 / Math.max(scale, 0.6));
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function atomoRun() {
+  if (atomo.raf) return;
+  const tick = () => {
+    if ($("#atomo-modal").hidden) { atomo.raf = 0; return; }
+    if (atomo.alpha > 0.02 || atomo.drag) atomoStep();
+    atomoDraw();
+    atomo.raf = atomo.alpha > 0.02 || atomo.drag ? requestAnimationFrame(tick) : 0;
+  };
+  atomo.raf = requestAnimationFrame(tick);
+}
+function atomoRedraw() { if (!atomo.raf) atomoDraw(); }
+
+function atomoResize() {
+  const c = $("#atomo-canvas"), dpr = window.devicePixelRatio || 1;
+  atomo.w = c.clientWidth; atomo.h = c.clientHeight;
+  c.width = atomo.w * dpr; c.height = atomo.h * dpr;
+  atomo.ctx = c.getContext("2d");
+  atomoRedraw();
+}
+
+function atomoToWorld(ev) {
+  const r = $("#atomo-canvas").getBoundingClientRect();
+  return { x: (ev.clientX - r.left - atomo.w / 2 - atomo.ox) / atomo.scale, y: (ev.clientY - r.top - atomo.h / 2 - atomo.oy) / atomo.scale };
+}
+function atomoHit(ev) {
+  const p = atomoToWorld(ev);
+  let best = null, bd = Infinity;
+  for (const n of atomo.nodes) {
+    const d = Math.hypot(n.x - p.x, n.y - p.y);
+    if (d < n.r + 5 / atomo.scale && d < bd) { best = n; bd = d; }
+  }
+  return best;
+}
+
+(function atomoCanvasEvents() {
+  const c = $("#atomo-canvas");
+  new ResizeObserver(atomoResize).observe(c);
+  c.addEventListener("mousedown", (ev) => {
+    const n = atomoHit(ev);
+    atomo.drag = { node: n, sx: ev.clientX, sy: ev.clientY, ox: atomo.ox, oy: atomo.oy, moved: false };
+    c.classList.add("dragging");
+  });
+  window.addEventListener("mousemove", (ev) => {
+    if ($("#atomo-modal").hidden) return;
+    const d = atomo.drag;
+    if (d) {
+      if (Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) > 4) d.moved = true;
+      if (d.node && !d.node.fixed) {
+        const p = atomoToWorld(ev);
+        d.node.x = p.x; d.node.y = p.y;
+        atomo.alpha = Math.max(atomo.alpha, 0.3);
+        atomoRun();
+      } else if (!d.node) {
+        atomo.ox = d.ox + ev.clientX - d.sx; atomo.oy = d.oy + ev.clientY - d.sy;
+        atomoRedraw();
+      }
+      return;
+    }
+    if (ev.target !== c) return;
+    const h = atomoHit(ev);
+    if (h !== atomo.hover) { atomo.hover = h; c.style.cursor = h ? "pointer" : "grab"; atomoRedraw(); }
+  });
+  window.addEventListener("mouseup", () => {
+    const d = atomo.drag;
+    if (!d) return;
+    atomo.drag = null;
+    c.classList.remove("dragging");
+    if (!d.moved && d.node) openAtomoNote(d.node.id);
+  });
+  c.addEventListener("mouseleave", () => { if (atomo.hover) { atomo.hover = null; atomoRedraw(); } });
+  c.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const before = atomoToWorld(ev);
+    atomo.scale = Math.min(4, Math.max(0.2, atomo.scale * (ev.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    const r = c.getBoundingClientRect();
+    atomo.ox = ev.clientX - r.left - atomo.w / 2 - before.x * atomo.scale;
+    atomo.oy = ev.clientY - r.top - atomo.h / 2 - before.y * atomo.scale;
+    atomoRedraw();
+  }, { passive: false });
+})();
+
+function atomoBody(content) { return content.replace(/^---\n[\s\S]*?\n---\n?/, ""); }
+
+function atomoRender(body) {
+  const html = md(body.replace(/\[\[([^\[\]|#\n]+)(?:#[^\[\]|\n]*)?(?:\|([^\[\]\n]*))?\]\]/g, (_, t, alias) => {
+    const missing = !atomo.byId.has(akey(t)) || atomo.byId.get(akey(t)).tipo === "fantasma";
+    return `<a href="#" class="wikilink${missing ? " missing" : ""}" data-note="${escHTML(t.trim())}">${escHTML((alias || t).trim())}</a>`;
+  }));
+  return html;
+}
+
+function atomoSetEditing(on) {
+  atomo.editing = on;
+  $("#atomo-view").hidden = on;
+  $("#atomo-editor").hidden = !on;
+  $("#atomo-edit-hint").hidden = !on;
+  $("#atomo-save").hidden = !on;
+  $("#atomo-edit").textContent = on ? "Cancelar" : "✏️ Editar";
+  if (on) $("#atomo-editor").focus();
+}
+
+async function openAtomoNote(title, edit = false) {
+  if (atomo.editing && $("#atomo-editor").value !== atomo.loaded && !confirm("Tienes cambios sin guardar. ¿Descartarlos?")) return;
+  atomo.current = title;
+  atomoSetEditing(false);
+  const r = await fetch(`/api/atomo/note?title=${encodeURIComponent(title)}`);
+  $("#atomo-title").textContent = title;
+  $("#atomo-back").innerHTML = "";
+  if (!r.ok) {
+    // Enlace a una nota que aún no existe (nodo gris): se puede crear con un clic.
+    $("#atomo-tipo").className = "pill t-fantasma"; $("#atomo-tipo").textContent = "sin crear";
+    $("#atomo-view").innerHTML = `<p class="hint">Esta nota aún no existe; otras notas ya la enlazan.</p>
+      <div class="skill-actions"><button class="btn-primary" id="atomo-create-ghost">Crear nota</button></div>`;
+    $("#atomo-create-ghost").onclick = () => atomoCreate(title, []);
+    $("#atomo-del").hidden = $("#atomo-edit").hidden = true;
+    atomoRedraw();
+    return;
+  }
+  const n = await r.json();
+  atomo.current = n.title;
+  atomo.loaded = n.content;
+  $("#atomo-title").textContent = n.title;
+  $("#atomo-tipo").className = `pill t-${n.tipo}`;
+  $("#atomo-tipo").textContent = n.tipo;
+  $("#atomo-view").innerHTML = atomoRender(atomoBody(n.content));
+  $("#atomo-editor").value = n.content;
+  $("#atomo-del").hidden = n.tipo === "mimir";
+  $("#atomo-edit").hidden = false;
+  if (n.backlinks.length) {
+    $("#atomo-back").innerHTML = "Enlazada desde: " + n.backlinks.map((b) => `<a data-note="${escHTML(b)}">${escHTML(b)}</a>`).join("");
+  }
+  if (edit) atomoSetEditing(true);
+  atomoRedraw();
+}
+
+async function atomoCreate(title, related) {
+  const r = await fetch("/api/atomo/note", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, related, tipo: "nota" }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { alert(j.detail || "No se pudo crear la nota"); return; }
+  await loadAtomoGraph(false);
+  atomo.editing = false;
+  openAtomoNote(j.title, true);
+}
+
+async function atomoSave() {
+  const r = await fetch("/api/atomo/note", {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: atomo.current, content: $("#atomo-editor").value }),
+  });
+  if (!r.ok) { alert((await r.json().catch(() => ({}))).detail || "No se pudo guardar"); return; }
+  atomo.editing = false;
+  await loadAtomoGraph(false);
+  openAtomoNote(atomo.current);
+}
+
+async function openAtomo() {
+  $("#atomo-modal").hidden = false;
+  atomoResize();
+  await loadAtomoGraph(true);
+  if (!atomo.current) openAtomoNote(atomo.hub);
+}
+
+for (const el of ["#atomo-view", "#atomo-back"]) {
+  $(el).addEventListener("click", (ev) => {
+    const a = ev.target.closest("a[data-note]");
+    if (!a) return;
+    ev.preventDefault();
+    openAtomoNote(a.dataset.note);
+  });
+}
+$("#open-atomo").onclick = openAtomo;
+$("#close-atomo").onclick = () => {
+  if (atomo.editing && $("#atomo-editor").value !== atomo.loaded && !confirm("Tienes cambios sin guardar. ¿Cerrar igualmente?")) return;
+  atomoSetEditing(false);
+  $("#atomo-modal").hidden = true;
+};
+$("#atomo-edit").onclick = () => {
+  if (atomo.editing) { $("#atomo-editor").value = atomo.loaded; atomoSetEditing(false); } else atomoSetEditing(true);
+};
+$("#atomo-save").onclick = atomoSave;
+$("#atomo-editor").addEventListener("keydown", (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); atomoSave(); }
+});
+$("#atomo-del").onclick = async () => {
+  if (!atomo.current || !confirm(`¿Mover «${atomo.current}» a la papelera de Átomo?`)) return;
+  const r = await fetch(`/api/atomo/note?title=${encodeURIComponent(atomo.current)}`, { method: "DELETE" });
+  if (!r.ok) { alert((await r.json().catch(() => ({}))).detail || "No se pudo borrar"); return; }
+  atomo.current = null;
+  await loadAtomoGraph(false);
+  openAtomoNote(atomo.hub);
+};
+$("#atomo-new").onclick = () => {
+  const title = prompt("Título de la nueva nota:");
+  if (title && title.trim()) atomoCreate(title.trim(), atomo.current ? [atomo.current] : []);
+};
+$("#atomo-sync").onclick = async () => {
+  await fetch("/api/atomo/sync", { method: "POST" });
+  await loadAtomoGraph(false);
+  if (atomo.current && !atomo.editing) openAtomoNote(atomo.current);
+};
+$("#atomo-folder").onclick = () => fetch("/api/atomo/open-folder", { method: "POST" });
+$("#atomo-search").addEventListener("input", (ev) => { atomo.filter = ev.target.value; atomoRedraw(); });
+$("#atomo-search").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter") return;
+  const q = akey(ev.target.value);
+  if (!q) return;
+  const hit = atomo.nodes.find((n) => akey(n.id) === q) || atomo.nodes.find((n) => akey(n.id).includes(q));
+  if (hit) openAtomoNote(hit.id);
+  else if (confirm(`No hay ninguna nota «${ev.target.value.trim()}». ¿Crearla?`)) atomoCreate(ev.target.value.trim(), atomo.current ? [atomo.current] : []);
+  ev.target.value = ""; atomo.filter = ""; atomoRedraw();
+});
 
 loadInfo().then(() => { loadInfo.greeting = $("#greeting")?.textContent; loadMainChat(); });
 input.focus();

@@ -69,6 +69,10 @@ GMAIL_ADDRESS = os.getenv("GMAIL_ADDRESS", "").strip()
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").strip()
 # Spotify: Client ID de tu app en developer.spotify.com (no hace falta el secreto: usamos PKCE).
 SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "").strip()
+# Google Calendar: cliente OAuth («Aplicación web») de tu proyecto en console.cloud.google.com.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GCAL_CALENDAR_ID = os.getenv("GCAL_CALENDAR_ID", "").strip()  # vacío = tu calendario principal
 
 # Opcional: clave gratuita de https://tavily.com para búsquedas de mayor calidad.
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()

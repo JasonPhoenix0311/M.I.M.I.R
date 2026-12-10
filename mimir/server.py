@@ -35,6 +35,12 @@ async def lifespan(app):
 
     micguard.start()    # cede el micrófono a Discord/Meet/Teams… y lo retoma al terminar
     mail.start()        # vigilante de Gmail (solo actúa si está configurado)
+    from . import gcal
+
+    gcal.start()        # avisos antes de cada evento de Google Calendar (si está conectado)
+    from . import atomo
+
+    atomo.start()       # Átomo: mantiene al día el núcleo MIMIR y las notas de cada proyecto
     worksession.start() # bitácora silenciosa de sesiones en VS Code
     news.start()        # noticias importantes (en hibernación o si las activas)
     documents.start()   # índice local de las carpetas autorizadas (solo lectura)
@@ -558,6 +564,205 @@ def spotify_logout():
 
     spotify.logout()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- tareas por proyecto
+
+@app.get("/api/tasks")
+def tasks_list():
+    from . import tasks
+
+    return {"pending": [tasks.public(t) for t in tasks.list_tasks()],
+            "done": [tasks.public(t) for t in tasks.list_recent_done(days=3, limit=10)],
+            "projects": tasks.projects()}
+
+
+@app.post("/api/tasks")
+def tasks_create(body: dict):
+    from . import tasks
+
+    try:
+        t, created = tasks.create(body.get("titulo", ""), body.get("proyecto"), body.get("prioridad", "media"),
+                                  body.get("fecha", ""), body.get("notas", ""), source="ui")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "created": created, "tarea": tasks.public(t)}
+
+
+@app.post("/api/tasks/{tid}")
+def tasks_update(tid: int, body: dict):
+    from . import tasks
+
+    try:
+        t = tasks.update(tid, body.get("estado"), body.get("prioridad"), body.get("fecha"),
+                         body.get("titulo"), body.get("proyecto"), body.get("notas"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not t:
+        raise HTTPException(404, "No existe esa tarea")
+    return {"ok": True, "tarea": tasks.public(t)}
+
+
+# ---------------------------------------------------------------- Átomo (red de notas)
+
+@app.get("/api/atomo/graph")
+def atomo_graph(sync: bool = True):
+    from . import atomo
+
+    if sync:
+        try:
+            atomo.sync()  # como mucho cada 5 min; rápido si no hay cambios
+        except Exception as e:
+            log.warning("Átomo: no se pudo sincronizar: %s", e)
+    return atomo.graph()
+
+
+@app.post("/api/atomo/sync")
+def atomo_sync():
+    from . import atomo
+
+    return atomo.sync(force=True)
+
+
+@app.get("/api/atomo/note")
+def atomo_note(title: str):
+    from . import atomo
+
+    n = atomo.read(title)
+    if not n:
+        raise HTTPException(404, "No existe esa nota")
+    return {"title": n["title"], "content": n["content"], "tipo": n["tipo"],
+            "links": atomo.links_in(n["body"]), "backlinks": atomo.backlinks(n["title"]),
+            "updated": n["updated"]}
+
+
+@app.post("/api/atomo/note")
+def atomo_create(body: dict):
+    from . import atomo
+
+    try:
+        n = atomo.create(body.get("title", ""), body.get("body", ""), body.get("tipo", "nota"),
+                         body.get("related") or [], by="usuario")
+    except FileExistsError as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"title": n["title"]}
+
+
+@app.put("/api/atomo/note")
+def atomo_save(body: dict):
+    from . import atomo
+
+    try:
+        n = atomo.save(body.get("title", ""), body.get("content", ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"title": n["title"], "links": atomo.links_in(n["body"])}
+
+
+@app.delete("/api/atomo/note")
+def atomo_delete(title: str):
+    from . import atomo
+
+    try:
+        return {"ok": atomo.trash(title)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/atomo/open-folder")
+def atomo_open_folder():
+    import os
+
+    from . import atomo
+
+    atomo._ensure()
+    os.startfile(atomo.VAULT)  # abre la carpeta en el Explorador (Obsidian puede usarla como bóveda)
+    return {"ok": True, "path": str(atomo.VAULT)}
+
+
+# ---------------------------------------------------------------- Google Calendar
+
+@app.get("/api/calendar")
+def calendar_status():
+    from datetime import date
+
+    from . import gcal
+
+    out = {"configured": gcal.configured(), "connected": gcal.connected(),
+           "redirect_uri": gcal.redirect_uri(), "events": [], "drafts": gcal.drafts(), "error": ""}
+    if out["connected"]:
+        try:
+            s, _ = gcal._day_bounds(date.today())
+            from datetime import timedelta
+
+            out["events"] = [gcal.public(e) for e in gcal.events_between(s, s + timedelta(days=2))]
+        except Exception as e:
+            out["error"] = str(e)
+    return out
+
+
+@app.get("/api/calendar/login")
+def calendar_login():
+    from . import gcal
+
+    if not gcal.configured():
+        raise HTTPException(400, "Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el archivo .env")
+    return RedirectResponse(gcal.login_url())
+
+
+@app.get("/api/calendar/callback")
+def calendar_callback(code: str = "", state: str = "", error: str = ""):
+    from fastapi.responses import HTMLResponse
+
+    from . import gcal
+
+    def page(title, msg):
+        import html
+
+        return HTMLResponse(
+            "<!doctype html><meta charset=utf-8><title>Mimir · Google Calendar</title>"
+            "<body style='background:#050b14;color:#d6e7f5;font:16px system-ui;display:grid;"
+            "place-items:center;height:100vh;margin:0'><div style='text-align:center;max-width:520px'>"
+            f"<h2 style='color:#35d0ff'>{html.escape(title)}</h2><p>{html.escape(msg)}</p></div></body>")
+
+    if error:
+        return page("Conexión cancelada", f"Google respondió: {error}. Puedes cerrar esta pestaña.")
+    try:
+        gcal.finish_login(code, state)
+    except Exception as e:
+        return page("No se pudo conectar", str(e))
+    events.publish({"type": "skills_changed"})
+    return page("✅ Google Calendar conectado", "Ya puedes cerrar esta pestaña y volver con Mimir.")
+
+
+@app.post("/api/calendar/logout")
+def calendar_logout():
+    from . import gcal
+
+    gcal.logout()
+    return {"ok": True}
+
+
+@app.post("/api/calendar/drafts/{did}/confirm")
+def calendar_confirm(did: str):
+    """Solo una persona pulsando el botón confirma: Mimir no tiene herramienta para esto."""
+    from . import gcal
+
+    try:
+        return gcal.confirm(did)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        raise HTTPException(502, str(e))
+
+
+@app.post("/api/calendar/drafts/{did}/discard")
+def calendar_discard(did: str):
+    from . import gcal
+
+    return {"ok": gcal.discard(did)}
 
 
 @app.post("/api/tts")

@@ -254,13 +254,18 @@ LABELS = {
     "crear_compromiso": "Anotando compromiso",
     "donde_me_quede": "Buscando dónde te quedaste",
     "balance_de_tiempo": "Revisando dónde se fue tu tiempo", "fijar_prioridades": "Guardando tus prioridades",
+    "crear_tarea": "Anotando tarea", "listar_tareas": "Revisando tus tareas", "actualizar_tarea": "Actualizando tarea",
+    "ver_agenda": "Mirando tu agenda", "planear_dia": "Planeando tu día",
+    "proponer_eventos": "Preparando eventos", "mover_evento": "Preparando el cambio de horario",
+    "atomo_buscar": "Buscando en Átomo", "atomo_leer": "Leyendo en Átomo", "atomo_guardar": "Guardando en Átomo",
 }
 
 
 def _skill_modules():
-    from . import commitments, documents, drift, mail, reentry, reminders, spotify, training
+    from . import (atomo, commitments, documents, drift, gcal, mail, reentry, reminders, spotify, tasks,
+                   training)
 
-    return [reminders, commitments, drift, reentry, mail, spotify, documents, training]
+    return [reminders, commitments, tasks, gcal, atomo, drift, reentry, mail, spotify, documents, training]
 
 
 def active_declarations(web_search: bool, mode: str = "general") -> list[dict]:

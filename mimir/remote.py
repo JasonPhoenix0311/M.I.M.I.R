@@ -34,7 +34,9 @@ PUBLIC_PREFIXES = ("/static/icons/", "/static/login")
 
 # Acciones que solo tienen sentido (o solo son seguras) desde el propio PC.
 LOCAL_ONLY_PREFIXES = ("/api/voice/", "/api/desktop/", "/api/docs/folders", "/api/spotify/login",
-                       "/api/work/night", "/api/remote/sessions", "/orb")
+                       "/api/work/night", "/api/remote/sessions", "/orb",
+                       "/api/calendar/login", "/api/calendar/callback", "/api/calendar/logout",
+                       "/api/atomo")  # Átomo, por ahora, solo en el escritorio
 LOCAL_ONLY_SETTINGS = {"wake_word", "mic_device", "hands_free", "conversation_silence",
                        "conversation_interrupt", "mic_yield", "stt_model", "review_before_send"}
 

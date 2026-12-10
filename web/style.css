@@ -164,6 +164,51 @@ body.focus #mic { opacity: .35; pointer-events: none; }
 .rem .acts .icon-btn { font-size: 12px; padding: 2px 6px; }
 .rem.overdue .when { color: #ff9b6a; }
 .rem.closed { opacity: .55; }
+
+/* Tareas y calendario */
+.task-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+.task-form input, .task-form select {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 10px; font: inherit; min-width: 0;
+}
+.task-form #task-title { flex: 2 1 200px; }
+.task-form #task-project { flex: 1 1 120px; }
+.task-group { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin: 10px 8px 2px; }
+.rem.task.doing .txt { color: var(--accent); }
+.cal-draft { border: 1px solid var(--accent-2); margin-bottom: 8px; }
+
+/* Átomo: grafo de notas */
+.atomo-box { width: min(1500px, 97vw); height: 92vh; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; padding: 14px 16px; }
+.atomo-box .modal-head { gap: 8px; }
+.atomo-box .modal-head .btn-ghost { padding: 5px 10px; }
+.atomo-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(340px, 34%); gap: 12px; margin-top: 10px; }
+.atomo-graph { position: relative; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, #0b1d33 0%, #050b14 70%); }
+#atomo-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+#atomo-canvas.dragging { cursor: grabbing; }
+#atomo-search { position: absolute; top: 10px; left: 10px; width: min(320px, 60%); padding: 7px 10px; font: inherit;
+  background: rgba(10, 22, 38, .9); color: var(--text); border: 1px solid var(--line); border-radius: 8px; outline: none; }
+#atomo-search:focus { border-color: var(--accent); box-shadow: var(--glow); }
+/* Leyenda y ayuda apiladas abajo: nunca se enciman, aunque el panel sea angosto. */
+.atomo-foot { position: absolute; left: 10px; right: 10px; bottom: 8px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.atomo-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); }
+.atomo-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.atomo-help { font-size: 11px; margin: 0; }
+.atomo-note { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--panel-2); }
+.atomo-note-head { display: flex; align-items: center; gap: 8px; }
+.atomo-note-head h3 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atomo-note-head .btn-ghost, .atomo-note-head .btn-primary { padding: 4px 10px; font-size: 13px; }
+.atomo-view { flex: 1; overflow-y: auto; margin-top: 8px; padding-right: 4px; overflow-wrap: anywhere; }
+.atomo-view h1 { display: none; } /* el título ya está arriba */
+.atomo-view a.wikilink { color: var(--accent-2); text-decoration: none; border-bottom: 1px dashed currentColor; cursor: pointer; }
+.atomo-view a.wikilink.missing { color: var(--muted); }
+.atomo-view ul { padding-left: 20px; }
+#atomo-editor { flex: 1; margin-top: 8px; resize: none; padding: 10px; font: 13.5px/1.55 Consolas, "Cascadia Code", monospace; outline: none; }
+#atomo-editor:focus { border-color: var(--accent); }
+.atomo-back { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; font-size: 12px; color: var(--muted); }
+.atomo-back a { color: var(--accent); cursor: pointer; margin-right: 8px; }
+.pill.t-mimir { background: #06283d; color: #35d0ff; } .pill.t-proyecto { background: #3a2a0c; color: #ffb547; }
+.pill.t-fantasma { background: #1a2433; color: #7b97b3; }
 #com-rate { font-weight: normal; font-size: 12px; }
 .skill-status { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .pill { font-size: 12px; padding: 2px 10px; border-radius: 10px; border: 1px solid var(--line); }
@@ -311,11 +356,12 @@ body.focus #mic { opacity: .35; pointer-events: none; }
 /* Acceso remoto (celular) */
 .remote-only { display: none; }
 body.remote .remote-only { display: block; }
+body.remote .desktop-only { display: none !important; }
 body.remote #wake-badge, body.remote #yield-badge { display: none !important; }
 @media (max-width: 760px) {
   body { height: 100dvh; }
   #composer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
-  #composer textarea, #composer input { font-size: 16px; } /* evita el zoom automático de Android */
+  #composer textarea, #composer input, .task-form input { font-size: 16px; } /* evita el zoom automático de Android */
   #mic, #send { min-width: 44px; min-height: 44px; }
   .modal-box { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
 

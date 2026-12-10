@@ -23,7 +23,9 @@ DEFAULTS = {
     "news_notify": False,            # noticias importantes también fuera de la hibernación
     "news_topics": "",               # temas separados por comas ("" = temas por defecto)
     "drift_weekly": True,            # balance semanal: prioridades vs. tiempo real
-    "drift_day": 0.0,                # día del balance (0 lunes … 6 domingo), desde las 9:00
+    "calendar_alerts": True,         # avisar antes de cada evento de Google Calendar
+    "calendar_alert_minutes": 10.0,  # cuántos minutos antes
+    "drift_day": 0.0,               # día del balance (0 lunes … 6 domingo), desde las 9:00
     # --- Voz de Mimir
     "tts_engine": "edge",            # "edge" (online, Microsoft) o "piper" (local, sin internet)
     "edge_voice": config.VOICE,

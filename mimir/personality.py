@@ -144,6 +144,12 @@ def _mail_on() -> bool:
     return mail.configured()
 
 
+def _gcal_on() -> bool:
+    from . import gcal
+
+    return gcal.connected()
+
+
 def _now_text() -> str:
     n = datetime.now()
     return f"{DIAS[n.weekday()]} {n:%d/%m/%Y %H:%M} (ISO: {n:%Y-%m-%d %H:%M})"
@@ -183,8 +189,10 @@ def build_system_prompt(mode: str, conversation: bool = False) -> str:
     parts.append(
         "Habilidades: puedes crear recordatorios con aviso en Windows (calcula la fecha exacta con la "
         "fecha actual), llevar sus compromisos (se detectan solos al hablar; los revisas con "
-        "`listar_compromisos` y los cierras o mueves con `actualizar_compromiso`), decirle dónde se quedó "
+        "`listar_compromisos` y los cierras o mueves con `actualizar_compromiso`), llevar sus tareas por "
+        "proyecto (`crear_tarea`, `listar_tareas`, `actualizar_tarea`), decirle dónde se quedó "
         "en un proyecto (`donde_me_quede`)" + (", revisar y leer su Gmail" if _mail_on() else "")
+        + (", ver su Google Calendar, planear su día y proponerle eventos (él los confirma)" if _gcal_on() else "")
         + (", ver sus gustos y controlar su Spotify y crear playlists" if spotify.connected() else "")
         + ". No puedes enviar correos ni hacer compras. Si te pide algo fuera de tus habilidades, "
         "dilo con claridad (y con gracia) y propón la alternativa más cercana."
@@ -197,14 +205,15 @@ def build_system_prompt(mode: str, conversation: bool = False) -> str:
         block = ""
     if block:
         parts.append(block)
-    from . import drift
+    from . import atomo, drift, gcal, tasks
 
-    try:
-        block = drift.prompt_block(user)
-    except Exception:
-        block = ""
-    if block:
-        parts.append(block)
+    for mod in (tasks, gcal, atomo, drift):
+        try:
+            block = mod.prompt_block(user)
+        except Exception:  # sin red, tabla nueva o base ocupada: no rompe el chat
+            block = ""
+        if block:
+            parts.append(block)
     from . import documents
 
     if documents.configured():
