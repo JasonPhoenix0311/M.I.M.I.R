@@ -28,6 +28,16 @@ MODELS = [
     if m.strip()
 ]
 MODEL = MODELS[0]
+# Cadena para hablar (llamada desde el celular y modo concentración): empieza por Flash-Lite,
+# que arranca más rápido y tiene mucha más cuota diaria; así los Flash quedan para el chat escrito.
+VOICE_MODELS = [
+    m.strip()
+    for m in os.getenv(
+        "MIMIR_VOICE_MODELS",
+        "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.6-flash,gemini-3.8-flash,gemma-4-31b-it",
+    ).split(",")
+    if m.strip()
+]
 
 # Modelos para tareas internas (aprender de ti). Van aparte para no gastar
 # la cuota de los modelos de conversación.

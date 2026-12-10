@@ -24,6 +24,11 @@ FIRST_RESPONSE_TIMEOUT = 15
 # Al último modelo que queda no lo cortamos tan pronto: lento es mejor que ninguna respuesta
 # (gemma-4-31b puede tardar ~20 s en empezar cuando Google está saturado).
 LAST_RESORT_TIMEOUT = 60
+# En voz (llamada / modo concentración) cada segundo se nota: si un modelo no empieza en 7 s,
+# saltamos al siguiente. Un modelo que no respondió descansa unos minutos para no volver a
+# esperarlo en el siguiente turno de la conversación.
+VOICE_FIRST_RESPONSE_TIMEOUT = 7
+SLOW_MODEL_REST = 300
 
 
 @dataclass
@@ -103,13 +108,17 @@ class GeminiBrain(Brain):
         self.models = models
         self.resting: dict[str, float] = {}  # modelo -> timestamp hasta el que no se usa
 
-    def _available(self) -> list[str]:
+    def _available(self, models: list[str] | None = None) -> list[str]:
+        models = models or self.models
         now = time.time()
-        ready = [m for m in self.models if self.resting.get(m, 0) <= now]
+        ready = [m for m in models if self.resting.get(m, 0) <= now]
         # Si todos están descansando, probamos igualmente el que antes se libera.
-        return ready or sorted(self.models, key=lambda m: self.resting.get(m, 0))[:1]
+        return ready or sorted(models, key=lambda m: self.resting.get(m, 0))[:1]
 
-    async def stream(self, system, history, web_search, mode: str = "general"):
+    async def stream(self, system, history, web_search, mode: str = "general", voice: bool = False):
+        # En voz: cadena de modelos rápidos y paciencia corta con el primero que no arranca.
+        models = config.VOICE_MODELS if voice else self.models
+        first_timeout = VOICE_FIRST_RESPONSE_TIMEOUT if voice else FIRST_RESPONSE_TIMEOUT
         contents = [
             types.Content(
                 role="model" if m["role"] == "assistant" else "user",
@@ -141,7 +150,7 @@ class GeminiBrain(Brain):
 
             parts: list[types.Part] = []
             calls: list[types.FunctionCall] = []
-            async for item in self._step(contents, cfg):
+            async for item in self._step(contents, cfg, models, first_timeout):
                 if isinstance(item, Chunk):
                     yield item
                     continue
@@ -228,19 +237,20 @@ class GeminiBrain(Brain):
         cfg = types.GenerateContentConfig(system_instruction=system, temperature=0.8)
         return (self._sync_call(models or self.models, message, cfg).text or "").strip()
 
-    async def _step(self, contents, cfg):
+    async def _step(self, contents, cfg, models: list[str] | None = None,
+                    patience: float = FIRST_RESPONSE_TIMEOUT):
         """Una llamada al modelo, con rotación si el actual falla antes de responder."""
         tried = []
         last_error: Exception | None = None
         while True:
-            candidates = [m for m in self._available() if m not in tried]
+            candidates = [m for m in self._available(models) if m not in tried]
             if not candidates:
                 raise BrainError(_friendly(last_error, tried[-1]))
             model = candidates[0]
             tried.append(model)
             started = False
             last_chance = len(candidates) == 1
-            first_timeout = LAST_RESORT_TIMEOUT if last_chance else FIRST_RESPONSE_TIMEOUT
+            first_timeout = LAST_RESORT_TIMEOUT if last_chance else patience
             try:
                 # Si un modelo saturado no empieza a responder pronto, no esperamos: al siguiente.
                 stream = await asyncio.wait_for(
@@ -274,7 +284,7 @@ class GeminiBrain(Brain):
                 if started:
                     raise BrainError(f"Se cortó la conexión con `{model}` a mitad de respuesta.") from e
                 last_error = e
-                self.resting[model] = time.time() + 60
+                self.resting[model] = time.time() + SLOW_MODEL_REST
                 log.warning("%s no respondió (%s); probando el siguiente modelo", model, type(e).__name__)
                 yield Chunk(notice=f"{model} no responde; cambiando de modelo…")
             except Exception as e:

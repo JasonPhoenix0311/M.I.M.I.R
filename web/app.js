@@ -137,6 +137,7 @@ async function send(text, opts = {}) {
   setThinking(true, webBox.checked ? "Investigando…" : "Procesando…");
 
   let reply = "", sources = [], resumeHandled = false;
+  let callVoice = null; // llamada: voz que habla mientras llega la respuesta
   // Se libera el chat en cuanto termina la respuesta, aunque Mimir siga aprendiendo.
   let unlocked = false;
   const unlock = () => {
@@ -173,7 +174,14 @@ async function send(text, opts = {}) {
         if (!line.trim()) continue;
         const ev = JSON.parse(line);
         if (ev.type === "meta") conversationId = ev.conversation_id;
-        else if (ev.type === "text") reply += ev.text;
+        else if (ev.type === "text") {
+          reply += ev.text;
+          if (opts.call && call.on) {
+            if (!callVoice) { callVoice = speechStream(); callSetState("speaking"); }
+            callVoice.push(ev.text);
+            callCaption(speakable(reply));
+          }
+        }
         else if (ev.type === "sources") sources = ev.sources;
         else if (ev.type === "notice") $("#status").textContent = ev.message;
         else if (ev.type === "reply_end") {
@@ -182,7 +190,7 @@ async function send(text, opts = {}) {
           if (opts.call) {
             // Llamada desde el celular: Mimir contesta hablando y vuelve a escuchar.
             resumeHandled = true;
-            callReply(reply);
+            callReply(reply, callVoice);
           } else if (opts.conversation) {
             // Modo concentración: responde hablando y después vuelve a escuchar.
             resumeHandled = true;
@@ -252,7 +260,72 @@ function chunks(text, max = 280) {
   return out;
 }
 
-let speechToken = 0, currentAudio = null;
+let speechToken = 0, currentAudio = null, speechWake = null, onAudioPlaying = null;
+
+function ttsFetch(t) {
+  return fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: t }) })
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("tts"))));
+}
+
+function playBlob(blob) {
+  return new Promise((resolve) => {
+    const a = new Audio(URL.createObjectURL(blob));
+    currentAudio = a;
+    a.onended = a.onerror = a.onpause = resolve;
+    a.onplaying = () => onAudioPlaying?.(a);
+    a.play().catch(resolve);
+  });
+}
+
+// Voz en flujo (llamada): cada frase suena en cuanto llega del modelo, sin esperar la respuesta
+// completa. push(texto) con cada fragmento; end() devuelve una promesa: true si terminó sin
+// que lo interrumpieran.
+function speechStream() {
+  stopSpeaking();
+  const token = speechToken;
+  const queue = [];
+  let raw = "", ended = false, first = true;
+  const kick = () => { const w = speechWake; speechWake = null; w?.(); };
+  const cut = (final) => {
+    while (raw) {
+      let idx = -1;
+      if (final) idx = raw.length;
+      else {
+        const min = first ? 30 : 140; // la primera frase sale cuanto antes
+        const re = /[.!?…:;](?=\s)|\n/g;
+        let m;
+        while ((m = re.exec(raw))) if (m.index + 1 >= min) { idx = m.index + 1; break; }
+        if (idx > 0 && (raw.slice(0, idx).match(/```/g) || []).length % 2) idx = -1; // bloque de código abierto
+      }
+      if (idx <= 0) return;
+      const piece = speakable(raw.slice(0, idx));
+      raw = raw.slice(idx);
+      if (piece) { queue.push(ttsFetch(piece).catch(() => null)); first = false; kick(); }
+    }
+  };
+  const done = (async () => {
+    document.body.classList.add("speaking");
+    try {
+      for (let i = 0; ; ) {
+        if (token !== speechToken) return false;
+        if (i < queue.length) {
+          const blob = await queue[i++];
+          if (token !== speechToken) return false;
+          if (blob) await playBlob(blob);
+          continue;
+        }
+        if (ended) return true;
+        await new Promise((r) => (speechWake = r));
+      }
+    } finally {
+      if (token === speechToken) document.body.classList.remove("speaking");
+    }
+  })();
+  return {
+    push(t) { if (!ended && token === speechToken) { raw += t; cut(false); } },
+    end() { if (!ended) { cut(true); ended = true; kick(); } return done; },
+  };
+}
 
 // Devuelve true si terminó de hablar sin que lo interrumpieran.
 async function speak(text) {
@@ -260,9 +333,7 @@ async function speak(text) {
   const token = ++speechToken;
   const parts = chunks(speakable(text));
   if (!parts.length) return false;
-  const fetchAudio = (t) =>
-    fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: t }) })
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("tts"))));
+  const fetchAudio = ttsFetch;
   document.body.classList.add("speaking");
   try {
     let next = fetchAudio(parts[0]);
@@ -270,11 +341,7 @@ async function speak(text) {
       const blob = await next;
       if (token !== speechToken) return false;
       if (i + 1 < parts.length) next = fetchAudio(parts[i + 1]); // precarga el siguiente
-      await new Promise((resolve) => {
-        currentAudio = new Audio(URL.createObjectURL(blob));
-        currentAudio.onended = currentAudio.onerror = resolve;
-        currentAudio.play().catch(resolve);
-      });
+      await playBlob(blob);
       if (token !== speechToken) return false;
     }
     return true;
@@ -288,6 +355,7 @@ async function speak(text) {
 
 function stopSpeaking() {
   speechToken++;
+  const w = speechWake; speechWake = null; w?.(); // despierta una voz en flujo que esperaba texto
   if (currentAudio) { currentAudio.pause(); currentAudio = null; }
   document.body.classList.remove("speaking");
 }
@@ -513,19 +581,78 @@ const call = {
   on: false, muted: false, state: "", stream: null, ctx: null, analyser: null, buf: null,
   rec: null, parts: [], timer: 0, wakeLock: null,
   noise: 0.01, loudSince: 0, lastLoud: 0, speechStart: 0, listenSince: 0,
+  started: 0, vis: 0, outAnalyser: null, outBuf: null, outSrc: null,
 };
+const CALL_LABELS = {
+  listening: "Te escucho…", transcribing: "Entendiendo…", thinking: "Pensando…",
+  speaking: "Mimir habla", muted: "Micrófono silenciado",
+};
+
+// ---- pantalla de llamada: el orbe
+function callCaption(text, who = "mimir") {
+  const el = $("#cs-caption");
+  el.dataset.who = who;
+  el.textContent = text.length > 220 ? "…" + text.slice(-220).replace(/^\S*\s/, "") : text;
+}
+
+function showCallScreen(on) {
+  $("#call-screen").hidden = !on;
+  $("#focus-orb").hidden = !call.on || on;
+}
+
+// Nivel de la voz de Mimir mientras habla (si el navegador deja «escuchar» el audio sin desviarlo).
+function callHookOutput(audio) {
+  if (!call.on || !call.ctx || !audio.captureStream) return;
+  try {
+    const stream = audio.captureStream();
+    if (!stream.getAudioTracks().length) return;
+    call.outSrc?.disconnect();
+    call.outSrc = call.ctx.createMediaStreamSource(stream);
+    if (!call.outAnalyser) {
+      call.outAnalyser = call.ctx.createAnalyser();
+      call.outAnalyser.fftSize = 1024;
+      call.outBuf = new Float32Array(call.outAnalyser.fftSize);
+    }
+    call.outSrc.connect(call.outAnalyser); // solo se analiza: no se conecta a los altavoces
+  } catch { call.outSrc = null; }
+}
+
+function rms(analyser, buf) {
+  analyser.getFloatTimeDomainData(buf);
+  let s = 0;
+  for (const v of buf) s += v * v;
+  return Math.sqrt(s / buf.length);
+}
+
+function callAnimate(lvl, now) {
+  let target = 0;
+  if (call.muted) target = 0;
+  else if (call.state === "listening") target = Math.min(1, lvl / Math.max(0.08, call.noise * 10));
+  else if (call.state === "speaking") {
+    const out = call.outSrc && call.outAnalyser ? rms(call.outAnalyser, call.outBuf) : -1;
+    target = out >= 0 ? Math.min(1, out * 7)
+      : document.body.classList.contains("speaking")
+        ? 0.35 + 0.25 * Math.sin(now / 140) + 0.15 * Math.sin(now / 53) : 0.15; // sin acceso al audio: simulado
+  } else target = 0.18 + 0.1 * Math.sin(now / 300); // pensando: respira
+  call.vis += (Math.max(0, target) - call.vis) * (target > call.vis ? 0.45 : 0.18);
+  $("#cs-orb").style.setProperty("--lvl", call.vis.toFixed(3));
+  const secs = Math.floor((Date.now() - call.started) / 1000);
+  const t = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+  const timeEl = $("#cs-time");
+  if (timeEl.textContent !== t) timeEl.textContent = t;
+}
 const CALL = { silenceMs: 1100, minSpeechMs: 350, maxClipMs: 30000, idleRestartMs: 25000, bargeMs: 280 };
 
 function callLevel() {
-  call.analyser.getFloatTimeDomainData(call.buf);
-  let s = 0;
-  for (const v of call.buf) s += v * v;
-  return Math.sqrt(s / call.buf.length);
+  return rms(call.analyser, call.buf);
 }
 
 function callSetState(state) {
   call.state = state;
-  setFocusState(call.muted ? "muted" : state);
+  const shown = call.muted ? "muted" : state;
+  setFocusState(shown);
+  $("#call-screen").dataset.state = shown;
+  $("#cs-state").textContent = CALL_LABELS[shown] || "";
 }
 
 function callMime() {
@@ -571,21 +698,32 @@ async function callFinishTurn() {
   } catch {}
   if (!call.on) return;
   if (!text) return callListen(); // ruido o nada claro: seguimos escuchando
+  callCaption(text, "user");
   callSetState("thinking");
   send(text, { call: true });
 }
 
-async function callReply(reply) {
-  if (!call.on) return;
+async function callReply(reply, voice) {
+  if (!call.on) return voice?.end();
+  if (voice) {
+    // Ya venía hablando mientras llegaba la respuesta: esperamos a que termine.
+    if (call.state !== "speaking") return voice.end(); // lo interrumpiste: ya te está escuchando
+    await voice.end();
+    if (call.on && call.state === "speaking") callListen();
+    return;
+  }
   callSetState("speaking");
   call.loudSince = 0;
+  callCaption(speakable(reply));
   await speak(reply); // si lo interrumpes hablando, speak() termina antes
   if (call.on && call.state === "speaking") callListen();
 }
 
 function callTick() {
-  if (!call.on || call.muted) return;
-  const lvl = callLevel(), now = performance.now();
+  if (!call.on) return;
+  const lvl = call.muted ? 0 : callLevel(), now = performance.now();
+  callAnimate(lvl, now);
+  if (call.muted) return;
   const start = Math.max(0.02, call.noise * 3), barge = Math.max(0.06, call.noise * 6);
 
   if (call.state === "listening") {
@@ -635,9 +773,15 @@ async function startCall() {
   call.buf = new Float32Array(call.analyser.fftSize);
   src.connect(call.analyser);
   call.on = true; call.muted = false; call.noise = 0.01;
+  call.started = Date.now(); call.vis = 0;
+  onAudioPlaying = callHookOutput;
   document.body.classList.add("focus");
   $("#focus-bar").hidden = false;
   $("#focus-mute").textContent = "🔇 Silenciar";
+  $("#cs-mute").classList.remove("off");
+  $("#cs-mute").textContent = "🎙️";
+  callCaption("Habla cuando quieras. Puedes interrumpirme mientras hablo.", "hint");
+  showCallScreen(true);
   try { call.wakeLock = await navigator.wakeLock?.request("screen"); } catch {} // pantalla encendida
   chime(true);
   call.timer = setInterval(callTick, 50);
@@ -654,7 +798,10 @@ function endCall() {
   call.ctx?.close().catch(() => {});
   call.wakeLock?.release().catch(() => {});
   call.stream = call.ctx = call.wakeLock = null;
+  call.outSrc = call.outAnalyser = call.outBuf = null;
+  onAudioPlaying = null;
   stopSpeaking();
+  showCallScreen(false);
   document.body.classList.remove("focus");
   $("#focus-bar").hidden = true;
   setThinking(false);
@@ -665,6 +812,8 @@ function muteCall(muted) {
   call.muted = muted;
   call.stream.getAudioTracks().forEach((t) => (t.enabled = !muted));
   $("#focus-mute").textContent = muted ? "🎙️ Activar micro" : "🔇 Silenciar";
+  $("#cs-mute").classList.toggle("off", muted);
+  $("#cs-mute").textContent = muted ? "🔇" : "🎙️";
   if (muted) {
     if (call.rec && call.rec.state !== "inactive") { call.rec.onstop = null; call.rec.stop(); }
     call.rec = null;
@@ -672,6 +821,11 @@ function muteCall(muted) {
   } else if (call.state === "listening" || call.state === "transcribing") callListen();
   else callSetState(call.state);
 }
+
+$("#cs-mute").onclick = () => muteCall(!call.muted);
+$("#cs-end").onclick = () => endCall();
+$("#cs-chat").onclick = () => showCallScreen(false);      // ver el chat sin colgar
+$("#focus-orb").onclick = () => showCallScreen(true);    // volver al orbe
 
 // Si el celular bloquea la pantalla, el sistema suelta el wake lock: lo pedimos de nuevo al volver.
 document.addEventListener("visibilitychange", async () => {

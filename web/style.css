@@ -393,3 +393,62 @@ body.remote #wake-badge, body.remote #yield-badge { display: none !important; }
 @media (max-width: 380px) {
   .brand h1 { display: none; }              /* en pantallas muy angostas basta el orbe */
 }
+
+/* ---------------------------------------------------------------- llamada: el orbe */
+#call-screen {
+  --c: var(--accent);
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: max(16px, env(safe-area-inset-top)) 20px max(26px, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 40%, #0c2236 0%, #07111d 45%, var(--bg) 75%);
+  overflow: hidden; user-select: none;
+}
+#call-screen[hidden] { display: none; }
+#call-screen[data-state="thinking"], #call-screen[data-state="transcribing"] { --c: #8f9bff; }
+#call-screen[data-state="speaking"] { --c: var(--accent-2); }
+#call-screen[data-state="muted"] { --c: #6b7686; }
+.cs-top { width: 100%; display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; letter-spacing: .04em; }
+#cs-time { font-variant-numeric: tabular-nums; }
+.cs-orb { --lvl: 0; position: relative; width: min(70vw, 46vh, 340px); aspect-ratio: 1; flex-shrink: 0; }
+.cs-glow {
+  position: absolute; inset: -18%; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 42%, transparent) 0%, transparent 62%);
+  scale: calc(.8 + var(--lvl) * .5); opacity: calc(.5 + var(--lvl) * .5);
+  transition: background .5s;
+}
+.cs-ring { position: absolute; border-radius: 50%; border: 2px solid transparent; transition: border-color .5s; }
+.cs-ring.a { inset: 6%; border-top-color: var(--c); border-bottom-color: var(--c); opacity: .85;
+  scale: calc(1 + var(--lvl) * .1); animation: spin 9s linear infinite;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 35%, transparent); }
+.cs-ring.b { inset: 17%; border-left-color: var(--c); border-right-color: var(--c); opacity: .7;
+  scale: calc(1 + var(--lvl) * .18); animation: spin 6s linear infinite reverse; }
+.cs-ring.c { inset: -4%; border: 1px dashed color-mix(in srgb, var(--c) 45%, transparent);
+  scale: calc(1 + var(--lvl) * .06); animation: spin 40s linear infinite; }
+.cs-core {
+  position: absolute; inset: 31%; border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fff 0%, var(--c) 30%, color-mix(in srgb, var(--c) 35%, #000) 78%);
+  box-shadow: 0 0 40px var(--c), 0 0 110px color-mix(in srgb, var(--c) 45%, transparent), inset -10px -14px 30px rgba(0, 0, 0, .45);
+  scale: calc(1 + var(--lvl) * .3);
+  animation: cs-breathe 3.4s ease-in-out infinite; transition: background .5s, box-shadow .5s;
+}
+@keyframes cs-breathe { 50% { transform: scale(1.05); } }
+#call-screen[data-state="thinking"] .cs-ring.a, #call-screen[data-state="transcribing"] .cs-ring.a { animation-duration: 1.3s; }
+#call-screen[data-state="thinking"] .cs-ring.b, #call-screen[data-state="transcribing"] .cs-ring.b { animation-duration: .9s; }
+#call-screen[data-state="muted"] .cs-ring { animation-play-state: paused; }
+#call-screen[data-state="muted"] .cs-core { animation: none; }
+.cs-info { text-align: center; max-width: 560px; min-height: 7.5em; }
+#cs-state { color: var(--c); font-size: 19px; font-weight: 600; margin-bottom: 10px; transition: color .5s; }
+#cs-caption { color: var(--muted); font-size: 15px; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#cs-caption[data-who="user"] { color: var(--text, #e6f1ff); font-style: italic; }
+#cs-caption[data-who="user"]::before { content: "Tú: "; color: var(--muted); font-style: normal; }
+.cs-actions { display: flex; gap: 30px; }
+.cs-actions button {
+  width: 62px; height: 62px; border-radius: 50%; font-size: 24px; cursor: pointer;
+  background: rgba(255, 255, 255, .07); border: 1px solid var(--border, #1d3350); color: inherit;
+  transition: background .2s, transform .1s;
+}
+.cs-actions button:active { transform: scale(.94); }
+.cs-actions button.off { background: rgba(255, 107, 107, .18); border-color: var(--danger); }
+.cs-actions button.end { background: var(--danger); border-color: var(--danger); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .cs-ring, .cs-core { animation: none !important; } }

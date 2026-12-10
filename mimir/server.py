@@ -916,7 +916,8 @@ async def chat(req: ChatRequest):
         yield emit({"type": "meta", "conversation_id": conv_id})
         reply, sources = [], []
         try:
-            async for chunk in get_brain().stream(system, history, req.web_search, req.mode):
+            async for chunk in get_brain().stream(system, history, req.web_search, req.mode,
+                                                   voice=req.conversation):
                 if chunk.text:
                     reply.append(chunk.text)
                     yield emit({"type": "text", "text": chunk.text})

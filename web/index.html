@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#050b14">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-  <link rel="stylesheet" href="/static/style.css?v=7">
+  <link rel="stylesheet" href="/static/style.css?v=8">
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 </head>
@@ -54,8 +54,28 @@
       <span id="focus-state">Preparando…</span>
       <span class="focus-actions">
         <button id="focus-mute" class="btn-ghost" title="Silenciar el micrófono sin terminar">🔇 Silenciar</button>
+        <button id="focus-orb" class="btn-ghost" hidden title="Volver a la pantalla de llamada">🔵 Orbe</button>
         <button id="focus-end" class="btn-ghost">Terminar</button>
       </span>
+    </div>
+
+    <!-- Llamada desde el celular: pantalla completa con el orbe de Mimir -->
+    <div id="call-screen" hidden data-state="listening">
+      <div class="cs-top"><span class="cs-title">📞 Mimir</span><span id="cs-time">00:00</span></div>
+      <div class="cs-orb" id="cs-orb">
+        <div class="cs-glow"></div>
+        <div class="cs-ring c"></div><div class="cs-ring a"></div><div class="cs-ring b"></div>
+        <div class="cs-core"></div>
+      </div>
+      <div class="cs-info">
+        <div id="cs-state">Preparando…</div>
+        <div id="cs-caption"></div>
+      </div>
+      <div class="cs-actions">
+        <button id="cs-chat" title="Ver el chat sin colgar">💬</button>
+        <button id="cs-mute" title="Silenciar el micrófono">🎙️</button>
+        <button id="cs-end" class="end" title="Terminar la llamada">✕</button>
+      </div>
     </div>
 
     <section id="chat">
@@ -323,6 +343,6 @@
 
   <div id="toasts"></div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

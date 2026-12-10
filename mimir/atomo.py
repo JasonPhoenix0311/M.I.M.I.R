@@ -498,7 +498,9 @@ def prompt_block(user: str) -> str:
               if n["tipo"] not in ("mimir", "proyecto")][:12]
     lines = [
         f"Átomo — tu red de notas (como Obsidian). Tú eres el núcleo «{HUB}» y de ti salen enlaces a cada "
-        f"proyecto y a lo importante. {len(notes)} notas."
+        f"proyecto y a lo importante. {len(notes)} notas. Átomo YA ESTÁ CONSTRUIDO Y FUNCIONANDO (botón ⚛️ Átomo "
+        f"en el escritorio): si en conversaciones anteriores se habló de crearlo o diseñarlo, eso ya está hecho; "
+        f"no lo presentes como pendiente ni propongas construirlo, úsalo."
     ]
     if projects:
         lines.append("Proyectos: " + ", ".join(projects[:25]))
