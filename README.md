@@ -50,19 +50,28 @@ flowchart LR
 
 ## Instalación rápida
 
-Requisitos: Windows 10/11 y Python 3.12 o superior.
+Requisitos: Windows 10/11. Si no tienes Python 3.12+, el instalador te ofrece instalarlo.
 
-```bat
-git clone https://github.com/JasonPhoenix0311/M.I.M.I.R.git
-cd M.I.M.I.R
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-copy .env.example .env
+**Opción 1 — sin descargar nada.** Abre PowerShell y pega:
+
+```powershell
+irm https://raw.githubusercontent.com/JasonPhoenix0311/M.I.M.I.R/main/instalar.ps1 | iex
 ```
 
-Abre `.env`, pega tu clave gratuita de Gemini (https://aistudio.google.com/apikey) y arranca con
-`.venv\Scripts\pythonw.exe desktop.py`. Opcional: voz 100 % local con
-`pip install -r requirements-piper.txt` (ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+Descarga Mimir en `%USERPROFILE%\Mimir` (otra carpeta: `$env:MIMIR_DESTINO = "D:\Mimir"` antes de
+pegar la línea).
+
+**Opción 2 — desde una copia del repositorio.** `git clone` o *Code → Download ZIP*, y doble clic en
+**`instalar.bat`**.
+
+El instalador crea el entorno de Python, instala las dependencias, te pregunta cómo quieres que
+Mimir te llame y tu clave gratuita de Gemini (https://aistudio.google.com/apikey), y deja a Mimir en
+el menú Inicio. **Cada instalación empieza desde cero**: usuario, memoria, notas y tareas nuevos.
+Los datos personales (`data/`) y las claves (`.env`) nunca están en el repositorio; si el
+instalador encuentra datos previos en la carpeta, los guarda aparte como respaldo (nunca los borra).
+
+Opcional: voz 100 % local con `pip install -r requirements-piper.txt` (ver
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Licencia
 
