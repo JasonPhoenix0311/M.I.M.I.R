@@ -17,13 +17,13 @@ PROFILE_PATH = DATA_DIR / "perfil.md"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 # Cadena de modelos: se usa el primero disponible. Si uno se queda sin cuota (429)
-# o está saturado (503), Mimir pasa al siguiente. Cada modelo tiene su propia cuota
-# gratuita diaria, así que encadenarlos multiplica cuántas preguntas puedes hacer.
+# o está saturado (503), Mimir pasa al siguiente. Empieza por Flash-Lite: rápido, con mucha
+# cuota gratuita y el más barato con facturación; los Flash quedan de respaldo.
 MODELS = [
     m.strip()
     for m in os.getenv(
         "MIMIR_MODELS",
-        "gemini-3.5-flash,gemini-3.6-flash,gemini-3.8-flash,gemini-3.5-flash-lite,gemma-4-31b-it",
+        "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.8-flash,gemini-3.6-flash,gemma-4-31b-it",
     ).split(",")
     if m.strip()
 ]
